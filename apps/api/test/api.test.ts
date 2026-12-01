@@ -3642,6 +3642,17 @@ describe("biweekly payroll", () => {
           expect(body.whatYouGet.limits.join(" ")).toMatch(/not a forecast|not a prediction/i);
         });
 
+        it("gives each product a version derived from what it includes, its limits and its price, the same in ?info and the catalog", async () => {
+          const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
+          expect(info.version).toMatch(/^[0-9a-f]{12}$/);
+          expect(info.versionOf).toMatch(/includes/);
+          const c: any = await (await fetch(`${base}/api/agent/catalog`)).json();
+          expect(c.products.find((p: any) => p.id === "live").version).toBe(info.version);
+          const other: any = await (await fetch(`${base}/api/agent/catalog`)).json();
+          const versions = other.products.map((p: any) => p.version);
+          expect(new Set(versions).size).toBe(versions.length);
+        });
+
         it("tells the owner when an agent asks about pharmacies, once, and about every sale", async () => {
           await fetch(liveUrl("farmacia en bayamon"));
           await fetch(liveUrl("farmacia en bayamon"));

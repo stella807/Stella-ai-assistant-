@@ -29,7 +29,7 @@ money (Base Sepolia) until the owner decides otherwise.
 | Live answers: storm and flood alerts for Puerto Rico (National Weather Service) and US and Puerto Rico airport delays (FAA), read when asked, dated, source named | `/api/agent/live?q=` | $0.25 for weather and airport answers, $0.10 for a power question alone (charged each time, even with a pass) |
 | Approval page: plain text an agent shows the person it works for, with the live prices (free, no pass needed) | `/api/agent/approval?lang=en\|es` | free |
 
-Add `?info` to any product address for a free description. Prices can be changed with
+Add `?info` to any product address for a free description. It carries a `version` (also in the catalog) computed from what the product includes, its limits, its usage and its price, so an owner can approve "this URL, up to this price, this version" and any real change shows up as a new version; wording edits do not change it. Prices can be changed with
 `X402_PRICE_FACTS` and `X402_PRICE_BLOG` (for example `$0.02`).
 
 ## The site pass: $0.25 a visit for AI crawlers to read the website

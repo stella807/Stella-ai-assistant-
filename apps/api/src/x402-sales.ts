@@ -454,6 +454,17 @@ export function discoveryFile(pathname: string, getOrigin: () => string): { type
   return { type: "application/json", body: JSON.stringify(doc) };
 }
 
+/**
+ * A version a buyer's owner can pin: it changes only when what a product includes, its limits, its usage or its price
+ * change, never for wording edits to the description, and it is computed from those fields rather than set by hand so it
+ * cannot drift from them.
+ */
+export const VERSION_OF = "sha256 of id, includes, limits, usage and price (first 12 hex characters)";
+export function versionOf(p: Product): string {
+  const basis = JSON.stringify([p.id, p.includes ?? [], p.limits ?? [], p.usage, priceOf(p)]);
+  return createHash("sha256").update(basis).digest("hex").slice(0, 12);
+}
+
 export const priceOf = (p: Product, u?: URL) => (u && p.priceFor?.(u)) || process.env[`X402_PRICE_${p.id.toUpperCase()}`]?.trim() || p.defaultPrice;
 
 let cached: { key: string; server: Promise<x402ResourceServer> } | null = null;
@@ -550,7 +561,7 @@ function catalog(origin: string, store: StoreLike) {
     seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC" } : null,
     available: on, note: on ? undefined : config.error,
     checkedNow: freshCount(store.data.localChecks ?? [], new Date()),
-    products: PRODUCTS.map((p) => ({ id: p.id, title: p.title, description: shownDescription(p.description), ...(p.includes ? { includes: p.includes } : {}), ...(p.limits ? { limits: p.limits } : {}), endpoint: `${origin}${p.path}`, usage: p.usage, price: priceOf(p), info: `${origin}${p.path.replace("{slug}", "example")}?info` })),
+    products: PRODUCTS.map((p) => ({ id: p.id, title: p.title, description: shownDescription(p.description), ...(p.includes ? { includes: p.includes } : {}), ...(p.limits ? { limits: p.limits } : {}), endpoint: `${origin}${p.path}`, usage: p.usage, price: priceOf(p), version: versionOf(p), info: `${origin}${p.path.replace("{slug}", "example")}?info` })),
     freeSample: freeSamplesOn() ? {
       endpoint: `${origin}/api/agent/sample?q=`, perDay: 1, covers: "live answers",
       how: "Ask your own question once a day free, signed like a paid answer, to see what you would be paying for. A question with no answer does not use it up. After that, the same answers are paid at the live answers address.",
@@ -760,7 +771,7 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const config = x402Config();
   if ("error" in config) return json(res, 503, { error: config.error });
   const price = priceOf(product, url);
-  if (url.searchParams.has("info")) return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, network: config.network, testMoneyOnly: !config.live });
+  if (url.searchParams.has("info")) return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live });
 
   const answer = await product.respond(url, origin, store, now());
   // A visitor with a valid site pass already paid for the visit: the store is part of it.
