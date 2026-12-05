@@ -22,6 +22,9 @@ import { article as payingFromAfar } from "./2026-11-19-paying-for-a-parents-hel
 import { article as scamsOlderParents } from "./2026-11-19-scams-aimed-at-older-parents-when-family-is-far-away.ts";
 import { article as lonelyParent } from "./2026-11-19-when-a-parent-is-lonely-and-you-are-a-flight-away.ts";
 import { article as stopDriving } from "./2026-11-19-when-a-parent-should-stop-driving-and-what-comes-next.ts";
+import { article as holidayVisit } from "./2026-12-05-holiday-visit-home-what-to-notice-about-a-parent.ts";
+import { article as saferHome } from "./2026-12-05-a-safer-home-for-a-parent-who-lives-alone.ts";
+import { article as papersReady } from "./2026-12-05-the-papers-to-sort-out-before-you-need-them.ts";
 
 /**
  * Every published article. To publish one: add its file beside this one
@@ -29,4 +32,4 @@ import { article as stopDriving } from "./2026-11-19-when-a-parent-should-stop-d
  * rules an article has to follow are in docs/blog.md, and test/blog.test.ts
  * holds every article in this list to them.
  */
-export const ARTICLES: Article[] = [conciergePrices, membershipsLeaveOut, assistantCost, membershipComplaints, safeRideHome, questionsBeforeHiring, hospitalCompanion, settlingIn, x402Explained, airportVip, checkOnAParent, parentMedicines, first24Hours, leavingGuilt, siblingsCare, hurricaneSeason, medicalAppointments, groceriesFood, payingFromAfar, scamsOlderParents, lonelyParent, stopDriving];
+export const ARTICLES: Article[] = [conciergePrices, membershipsLeaveOut, assistantCost, membershipComplaints, safeRideHome, questionsBeforeHiring, hospitalCompanion, settlingIn, x402Explained, airportVip, checkOnAParent, parentMedicines, first24Hours, leavingGuilt, siblingsCare, hurricaneSeason, medicalAppointments, groceriesFood, payingFromAfar, scamsOlderParents, lonelyParent, stopDriving, holidayVisit, saferHome, papersReady];

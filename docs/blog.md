@@ -56,6 +56,12 @@ today (check-ins, location sharing and SOS are free; errands, rides, assistant t
 Safehubby is new and still small. They link to each other and to the older articles. Dating all twelve the same day was a choice:
 the one-a-week rhythm below is a habit, not a rule, and no test enforces it.
 
+## Three more in the series, 2026-12-05
+
+What to notice on a holiday visit home, making the house safer against falls, and the papers to gather before an emergency.
+Same rules as the series above: no company named, no statistic, general information with a plain "How Safehubby helps"
+section. The papers article says outright that Safehubby gives no legal advice and points to a lawyer or notary in Puerto Rico.
+
 ## What to write next
 
 One a week. Each review of a named service applies the five questions from
