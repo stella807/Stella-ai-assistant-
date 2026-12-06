@@ -28,7 +28,10 @@ const CACHE_MS = 60 * 60_000;
 const CACHE_MAX = 500;
 
 export interface Posting { title: string; url: string; publishedAt: string; text: string }
-export interface BoardRead { board: Board; slug: string; boardUrl: string; status: "found" | "no board" | "unreadable"; postings: Posting[] }
+/** What is kept of a board: postings without their text, and how many postings name each domain (to tie a board to a
+ *  domain later without keeping megabytes of descriptions in memory). */
+export interface Kept { title: string; url: string; publishedAt: string }
+export interface BoardRead { board: Board; slug: string; boardUrl: string; status: "found" | "no board" | "unreadable"; postings: Kept[]; mentions: Record<string, number> }
 export type Board = "Greenhouse" | "Lever" | "Ashby";
 
 /** Only the small parsed result is cached (never the multi-megabyte file), with a cap, and "no board" is cached too,
@@ -56,16 +59,19 @@ const iso = (v: unknown): string | null => {
   const t = typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 };
-const clean = (s: unknown) => (typeof s === "string" ? s : "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+const clean = (s: unknown) => unescape(typeof s === "string" ? s : "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 function boardSource(board: Board, slug: string): { api: string; boardUrl: string; parse: (data: unknown) => Posting[] | null } {
   const s = encodeURIComponent(slug);
   if (board === "Greenhouse") return {
-    api: `https://boards-api.greenhouse.io/v1/boards/${s}/jobs`,
+    // content=true adds each posting's text (escaped HTML), so a board whose links stay on greenhouse.io can still be
+    // tied to the domain by what its postings say.
+    api: `https://boards-api.greenhouse.io/v1/boards/${s}/jobs?content=true`,
     boardUrl: `https://boards.greenhouse.io/${s}`,
     // first_published is when the posting went up; updated_at changes on every edit, so it is not a publish date.
     parse: (d) => Array.isArray((d as { jobs?: unknown }).jobs)
-      ? (d as { jobs: Record<string, unknown>[] }).jobs.flatMap((j) => { const at = iso(j.first_published); return at && typeof j.absolute_url === "string" ? [{ title: clean(j.title), url: j.absolute_url, publishedAt: at, text: "" }] : []; })
+      ? (d as { jobs: Record<string, unknown>[] }).jobs.flatMap((j) => { const at = iso(j.first_published); return at && typeof j.absolute_url === "string" ? [{ title: clean(j.title), url: j.absolute_url, publishedAt: at, text: clean(j.content) }] : []; })
       : null,
   };
   if (board === "Lever") return {
@@ -95,14 +101,16 @@ async function readBoard(board: Board, slug: string, now: Date): Promise<BoardRe
   let read: BoardRead;
   try {
     const res = await fetcher(src.api, { headers: { "user-agent": "safehubby.com", accept: "application/json" }, signal: controller.signal });
-    if (res.status === 404) read = { ...base, status: "no board", postings: [] };
-    else if (!res.ok) read = { ...base, status: "unreadable", postings: [] };
+    if (res.status === 404) read = { ...base, status: "no board", postings: [], mentions: {} };
+    else if (!res.ok) read = { ...base, status: "unreadable", postings: [], mentions: {} };
     else {
       const postings = src.parse(await res.json());
-      read = postings ? { ...base, status: "found", postings } : { ...base, status: "unreadable", postings: [] };
+      read = postings
+        ? { ...base, status: "found", postings: postings.map(({ title, url, publishedAt }) => ({ title, url, publishedAt })), mentions: mentionCounts(postings) }
+        : { ...base, status: "unreadable", postings: [], mentions: {} };
     }
   } catch {
-    read = { ...base, status: "unreadable", postings: [] };
+    read = { ...base, status: "unreadable", postings: [], mentions: {} };
   } finally { clearTimeout(timer); }
   // An unreadable board is not cached: the next call tries again.
   if (read.status !== "unreadable") {
@@ -112,15 +120,28 @@ async function readBoard(board: Board, slug: string, now: Date): Promise<BoardRe
   return read;
 }
 
+const DOMAIN_IN_TEXT = /(?<![a-z0-9.-])(?:www\.)?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(?![a-z0-9-])/gi;
+/** For each domain named in the postings' text, how many postings name it (each posting counted once). Top 200 kept. */
+export function mentionCounts(postings: Posting[]): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const p of postings) {
+    const seen = new Set<string>();
+    for (const m of p.text.matchAll(DOMAIN_IN_TEXT)) seen.add(m[1]!.toLowerCase());
+    for (const d of seen) counts.set(d, (counts.get(d) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1]).slice(0, 200));
+}
+
 const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 
-/** How the postings tie this board to the domain, or null when nothing in them does. */
-export function evidenceFor(domain: string, postings: Posting[]): string | null {
-  const onDomain = postings.find((p) => { const h = hostOf(p.url); return h === domain || h.endsWith(`.${domain}`); });
+/** How the postings tie this board to the domain, or null when nothing in them does. A link on the domain is enough;
+ *  a mention in the text must be in at least half the postings, because one posting can name a tool it uses
+ *  ("we use linear.app") without being that company. */
+export function evidenceFor(domain: string, read: Pick<BoardRead, "postings" | "mentions">): string | null {
+  const onDomain = read.postings.find((p) => { const h = hostOf(p.url); return h === domain || h.endsWith(`.${domain}`); });
   if (onDomain) return `a posting's link is on ${domain} (${onDomain.url})`;
-  const re = new RegExp(`(^|[^a-z0-9.-])(www\\.)?${domain.replace(/\./g, "\\.")}($|[^a-z0-9-])`, "i");
-  const named = postings.find((p) => re.test(p.text));
-  if (named) return `a posting's text names ${domain} (${named.url})`;
+  const total = read.postings.length, named = read.mentions[domain] ?? 0;
+  if (total > 0 && named >= Math.max(1, Math.ceil(total / 2))) return `${named} of ${total} postings name ${domain} in their text`;
   return null;
 }
 
@@ -132,9 +153,9 @@ export async function hiringCheck(input: string, now: Date): Promise<HiringAnswe
   const boards: Board[] = ["Greenhouse", "Lever", "Ashby"];
   const reads = await Promise.all(slugsFor(domain).flatMap((slug) => boards.map((b) => readBoard(b, slug, now))));
   const checked = reads.map((r) => ({ board: r.board, url: r.boardUrl, status: r.status, ...(r.status === "found" ? { openPostings: r.postings.length } : {}) }));
-  const matched = reads.flatMap((r) => { const ev = r.status === "found" ? evidenceFor(domain, r.postings) : null; return ev ? [{ r, ev }] : []; });
+  const matched = reads.flatMap((r) => { const ev = r.status === "found" ? evidenceFor(domain, r) : null; return ev ? [{ r, ev }] : []; });
   const unreadable = reads.some((r) => r.status === "unreadable");
-  const nameOnly = reads.some((r) => r.status === "found" && r.postings.length > 0 && !evidenceFor(domain, r.postings));
+  const nameOnly = reads.some((r) => r.status === "found" && r.postings.length > 0 && !evidenceFor(domain, r));
   if (!matched.length) {
     const why = unreadable
       ? "Some job boards could not be read just now, so this is not an answer that nothing exists. Try again later."

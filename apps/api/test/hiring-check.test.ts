@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { clearHiringCache, evidenceFor, hiringCheck, normalizeDomain, setHiringFetcher, slugsFor } from "../src/hiring-check.ts";
+import { clearHiringCache, evidenceFor, hiringCheck, mentionCounts, normalizeDomain, setHiringFetcher, slugsFor } from "../src/hiring-check.ts";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
 type Route = (url: string) => { status: number; body?: unknown } | null;
@@ -58,7 +58,7 @@ describe("the hiring check", () => {
     ] } } : null);
     const a = await hiringCheck("ramp.com", NOW);
     expect(a.status).toBe(200);
-    expect(JSON.stringify(a.body.matchedBy)).toMatch(/text names ramp\.com/);
+    expect(JSON.stringify(a.body.matchedBy)).toMatch(/1 of 1 postings name ramp\.com/);
   });
 
   it("gives no answer and no charge when a board matches only by name, since it may be another company's", async () => {
@@ -71,7 +71,26 @@ describe("the hiring check", () => {
   });
 
   it("does not treat a lookalike domain in the text as a match", () => {
-    expect(evidenceFor("ramp.com", [{ title: "x", url: "https://jobs.ashbyhq.com/x/1", publishedAt: "2026-01-01T00:00:00.000Z", text: "see notramp.com and ramp.company" }])).toBeNull();
+    const postings = [{ title: "x", url: "https://jobs.ashbyhq.com/x/1", publishedAt: "2026-01-01T00:00:00.000Z", text: "see notramp.com and ramp.company" }];
+    expect(evidenceFor("ramp.com", { postings, mentions: mentionCounts(postings) })).toBeNull();
+  });
+
+  it("does not take a tool named in a few postings as the company: a text match needs at least half the postings", async () => {
+    serve((u) => u.includes("ashbyhq.com/posting-api/job-board/linear") ? { status: 200, body: { jobs: [
+      { title: "Plumber", jobUrl: "https://jobs.ashbyhq.com/linear/1", publishedAt: "2026-11-20T00:00:00Z", isListed: true, descriptionPlain: "We track work in linear.app." },
+      { title: "Electrician", jobUrl: "https://jobs.ashbyhq.com/linear/2", publishedAt: "2026-11-21T00:00:00Z", isListed: true, descriptionPlain: "Family business since 1980." },
+      { title: "Driver", jobUrl: "https://jobs.ashbyhq.com/linear/3", publishedAt: "2026-11-22T00:00:00Z", isListed: true, descriptionPlain: "Apply in person." },
+    ] } } : null);
+    const a = await hiringCheck("linear.app", NOW);
+    expect(a.status).toBe(404);
+    expect(String(a.body.error)).toMatch(/may be another company's/);
+  });
+
+  it("says in matchedBy how many postings name the domain", async () => {
+    serve((u) => u.includes("ashbyhq.com/posting-api/job-board/ramp") ? { status: 200, body: { jobs: [1, 2, 3].map((n) => ({ title: `Role ${n}`, jobUrl: `https://jobs.ashbyhq.com/ramp/${n}`, publishedAt: `2026-11-2${n}T00:00:00Z`, isListed: true, descriptionPlain: n < 3 ? "About us: ramp.com" : "No link here." })) } } : null);
+    const a = await hiringCheck("ramp.com", NOW);
+    expect(a.status).toBe(200);
+    expect(JSON.stringify(a.body.matchedBy)).toMatch(/2 of 3 postings name ramp\.com/);
   });
 
   it("never reports an unreadable board as nothing found", async () => {

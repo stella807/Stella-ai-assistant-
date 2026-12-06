@@ -3548,6 +3548,41 @@ describe("biweekly payroll", () => {
           expect(none.res.headers.get("payment-response")).toBeNull();
         });
 
+        it("sells a hiring check for five cents, signed and recorded, and charges nothing for bad input, a name-only board or no board", async () => {
+          const h = await import("../src/hiring-check.ts");
+          h.clearHiringCache();
+          h.setHiringFetcher(async (u: string) => {
+            if (u.includes("greenhouse.io/v1/boards/stripe/")) return new Response(JSON.stringify({ jobs: [{ title: "Account Executive", absolute_url: "https://stripe.com/jobs/search?gh_jid=2", first_published: "2026-12-01T10:00:00-05:00" }] }));
+            if (u.includes("api.lever.co/v0/postings/acme")) return new Response(JSON.stringify([{ text: "Welder", hostedUrl: "https://jobs.lever.co/acme/1", createdAt: 1796072328947, descriptionPlain: "Acme Steel" }]));
+            return new Response("", { status: 404 });
+          });
+          onTestFinished(() => { h.setHiringFetcher(undefined); h.clearHiringCache(); });
+          const { verifyResponse } = await import("../src/attestation.ts");
+          const path = `/api/agent/hiring?domain=stripe.com`;
+          const { required, res } = await payFor(`${base}${path}`);
+          expect(required.accepts[0].amount).toBe("50000");
+          expect(res.status).toBe(200);
+          const text = await res.text();
+          expect(JSON.parse(text).newest).toMatchObject({ title: "Account Executive", url: "https://stripe.com/jobs/search?gh_jid=2", board: "Greenhouse" });
+          const k: any = await (await fetch(`${base}/api/agent/key`)).json();
+          expect(verifyResponse(k.publicKeyPem, res.headers.get("x-safehubby-signature")!, text, path)).toBe(true);
+          const sales: any = (await callAdmin("GET", "/api/master/agent-sales")).json;
+          expect(sales.byProduct.hiring).toEqual({ count: 1, units: 50_000 });
+          for (const q of ["not a domain", "acme.com", "nobody-hires-here.com"]) {
+            const r = (await payFor(`${base}/api/agent/hiring?domain=${encodeURIComponent(q)}`)).res;
+            expect(r.status, q).not.toBe(200);
+            expect(r.headers.get("payment-response"), q).toBeNull();
+          }
+          expect(((await callAdmin("GET", "/api/master/agent-sales")).json as any).byProduct.hiring.count).toBe(1);
+        });
+
+        it("keeps the request for payment for the hiring check under the 8,190-byte header limit", async () => {
+          const res = await fetch(`${base}/api/agent/hiring?domain=stripe.com`);
+          expect(res.status).toBe(402);
+          expect((res.headers.get("payment-required") ?? "").length).toBeGreaterThan(0);
+          expect((res.headers.get("payment-required") ?? "").length).toBeLessThan(8190);
+        });
+
         it("charges nothing for the business check when the weather service cannot be read", async () => {
           const m = await import("../src/live-feeds.ts");
           m.setLiveFetcher(async () => new Response("no", { status: 503 }));
