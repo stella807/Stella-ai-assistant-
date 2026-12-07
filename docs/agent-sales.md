@@ -405,6 +405,11 @@ The owner chose to charge for a search that was really made, even when it finds 
 - **Not charged, refused before the payment settles:** a request that cannot be read, a question outside what the store covers, a place that cannot be found, a source that is down, an article, checklist or book slug that does not exist, and a currency check on an answer the store never issued.
 - The rule is stated before payment in the product descriptions (every 402), the approval page, `/openapi.json` and `/llms.txt`.
 
+### Disputes (owner's decision, 2026-12-07)
+
+A person handles disputes. The store cannot send money back on its own, and there is no automatic refund rule. A buyer who
+disputes a delivered answer writes to contact@safehubby.com and a person decides. Agents asking on Moltbook are told exactly this.
+
 ## Pharmacies: two sources read at once
 
 A pharmacy question reads the map (OpenStreetMap via Nominatim: distance, hours, open now) and the federal NPI registry (CMS, public domain: licensed pharmacies by town, with street and phone) at the same time. A map entry missing a phone gets it from the registry when the name or phone matches; licensed walk-in pharmacies the map lacks are listed apart as `alsoInTown`, without distance or hours. Infusion, specialty, mail-order and hospital pharmacies are left out. Either source can be down and the other still answers; only when both have nothing is the search answered `found: false` (and charged).
