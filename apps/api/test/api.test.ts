@@ -3548,7 +3548,7 @@ describe("biweekly payroll", () => {
           expect(none.res.headers.get("payment-response")).toBeNull();
         });
 
-        it("sells a hiring check for five cents, signed and recorded, and charges nothing for bad input, a name-only board or no board", async () => {
+        it("sells a hiring check for twenty-five cents, signed and recorded, and charges nothing for bad input, a name-only board or no board", async () => {
           const h = await import("../src/hiring-check.ts");
           h.clearHiringCache();
           h.setHiringFetcher(async (u: string) => {
@@ -3560,14 +3560,14 @@ describe("biweekly payroll", () => {
           const { verifyResponse } = await import("../src/attestation.ts");
           const path = `/api/agent/hiring?domain=stripe.com`;
           const { required, res } = await payFor(`${base}${path}`);
-          expect(required.accepts[0].amount).toBe("50000");
+          expect(required.accepts[0].amount).toBe("250000");
           expect(res.status).toBe(200);
           const text = await res.text();
           expect(JSON.parse(text).newest).toMatchObject({ title: "Account Executive", url: "https://stripe.com/jobs/search?gh_jid=2", board: "Greenhouse" });
           const k: any = await (await fetch(`${base}/api/agent/key`)).json();
           expect(verifyResponse(k.publicKeyPem, res.headers.get("x-safehubby-signature")!, text, path)).toBe(true);
           const sales: any = (await callAdmin("GET", "/api/master/agent-sales")).json;
-          expect(sales.byProduct.hiring).toEqual({ count: 1, units: 50_000 });
+          expect(sales.byProduct.hiring).toEqual({ count: 1, units: 250_000 });
           for (const q of ["not a domain", "acme.com", "nobody-hires-here.com"]) {
             const r = (await payFor(`${base}/api/agent/hiring?domain=${encodeURIComponent(q)}`)).res;
             expect(r.status, q).not.toBe(200);

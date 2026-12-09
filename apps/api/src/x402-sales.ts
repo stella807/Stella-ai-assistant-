@@ -422,7 +422,7 @@ export const PRODUCTS: Product[] = [
     description: "Give a company's web domain. One answer gives the newest open job posting that company has published on a public job board (Greenhouse, Lever or Ashby): its title, its own link and its publish date, with up to five recent ones and the evidence that the board belongs to that domain. A board is used only when its postings tie it to the domain (a posting's link is on the domain, or its text names it); a board that matches by name alone may be another company's and gives no answer and no charge. Job posts only: funding rounds, leadership hires and tool adoption are not covered. If no open posting tied to the domain is found, or a board cannot be read, there is no answer and no charge. Charged for each check, even with a site pass.",
     includes: ["Newest open job post tied to the domain: title, link, publish date, board", "Up to five recent open job posts", "matchedBy: why each board belongs to the domain", "checked: each board tried and what it returned"],
     limits: ["Job posts only; funding, leadership hires and tool adoption are not covered.", "Boards list open postings only, so a filled or closed posting is not seen.", "Only Greenhouse, Lever and Ashby are checked; a company hiring elsewhere is not found."],
-    path: "/api/agent/hiring", usage: "GET ?domain=stripe.com", defaultPrice: "$0.05", alwaysPaid: true,
+    path: "/api/agent/hiring", usage: "GET ?domain=stripe.com", defaultPrice: "$0.25", alwaysPaid: true,
     async respond(u, _origin, _store, at) {
       return hiringCheck(u.searchParams.get("domain") ?? "", at ?? new Date());
     },
