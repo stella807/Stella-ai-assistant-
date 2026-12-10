@@ -131,11 +131,14 @@ describe("the hiring check", () => {
     expect(a.status).toBe(200);
   });
 
-  it("ties a board named after the domain when at least a tenth of postings (and two or more) name it", () => {
+  it("ties a board named after the domain when any posting names it", () => {
     const mk = (text: string) => ({ title: "x", url: "https://jobs.ashbyhq.com/vanta/1", publishedAt: "2026-01-01T00:00:00.000Z", text });
     const postings = [...Array(8)].map(() => mk("see vanta.com")).concat([...Array(42)].map(() => mk("Vanta is hiring")));
-    expect(evidenceFor("vanta.com", { postings, mentions: mentionCounts(postings) })).toMatch(/8 of 50.*board named after/);
+    const m = (ps: typeof postings) => ({ ...mentionCounts(ps), "name:vanta": ps.filter((p) => /\bvanta\b/i.test(p.text)).length });
+    expect(evidenceFor("vanta.com", { postings, mentions: m(postings) })).toMatch(/8 of 50.*board named after/);
     const one = [mk("see vanta.com"), ...[...Array(25)].map(() => mk("Vanta"))];
-    expect(evidenceFor("vanta.com", { postings: one, mentions: mentionCounts(one) })).toBeNull();
+    expect(evidenceFor("vanta.com", { postings: one, mentions: m(one) })).toMatch(/1 of 26/);
+    const none = [...Array(5)].map(() => mk("Vanta"));
+    expect(evidenceFor("vanta.com", { postings: none, mentions: m(none) })).toBeNull();
   });
 });

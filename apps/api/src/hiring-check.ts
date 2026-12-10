@@ -108,7 +108,7 @@ async function readBoard(board: Board, slug: string, now: Date): Promise<BoardRe
     else {
       const postings = src.parse(await res.json());
       read = postings
-        ? { ...base, status: "found", postings: postings.map(({ title, url, publishedAt }) => ({ title, url, publishedAt })), mentions: mentionCounts(postings) }
+        ? { ...base, status: "found", postings: postings.map(({ title, url, publishedAt }) => ({ title, url, publishedAt })), mentions: { ...mentionCounts(postings), [`name:${slug}`]: postings.filter((p) => new RegExp(`\\b${slug.replace(/[^a-z0-9]/gi, "")}\\b`, "i").test(`${p.title} ${p.text}`)).length } }
         : { ...base, status: "unreadable", postings: [], mentions: {} };
     }
   } catch {
@@ -144,8 +144,10 @@ export function evidenceFor(domain: string, read: Pick<BoardRead, "postings" | "
   if (onDomain) return `a posting's link is on ${domain} (${onDomain.url})`;
   const total = read.postings.length, named = read.mentions[domain] ?? 0;
   if (total > 0 && named >= Math.max(1, Math.ceil(total / 2))) return `${named} of ${total} postings name ${domain} in their text`;
-  // The board is already the one named after the domain; a steady share of postings naming the domain ties it there.
-  if (total > 0 && named >= Math.max(2, Math.ceil(total / 10))) return `${named} of ${total} postings name ${domain} in their text (board named after ${domain})`;
+  // The board is named after the domain: one posting naming the domain ties it there when most postings also use the
+  // company's name, so a stray tool link on another company's same-named board does not count.
+  const byName = Math.max(0, ...slugsFor(domain).map((n) => read.mentions[`name:${n}`] ?? 0));
+  if (total > 0 && named >= 1 && byName >= Math.ceil(total / 2)) return `${named} of ${total} postings name ${domain} in their text (board named after ${domain})`;
   return null;
 }
 
