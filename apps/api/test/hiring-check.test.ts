@@ -123,4 +123,19 @@ describe("the hiring check", () => {
     expect((await hiringCheck("not a domain", NOW)).status).toBe(400);
     expect(calls).toEqual([]);
   });
+  it("counts the company's site when a Greenhouse posting names it only in a link", async () => {
+    serve((u) => u.includes("boards-api.greenhouse.io/v1/boards/gusto/") ? { status: 200, body: { jobs: [
+      { title: "Accountant", absolute_url: "https://job-boards.greenhouse.io/gusto/jobs/1", first_published: "2026-11-20T00:00:00Z", content: "&lt;p&gt;Learn more about &lt;a href=&quot;https://gusto.com/about/careers&quot;&gt;our pay&lt;/a&gt;&lt;/p&gt;" },
+    ] } } : null);
+    const a = await hiringCheck("gusto.com", NOW);
+    expect(a.status).toBe(200);
+  });
+
+  it("ties a board named after the domain when at least a tenth of postings (and two or more) name it", () => {
+    const mk = (text: string) => ({ title: "x", url: "https://jobs.ashbyhq.com/vanta/1", publishedAt: "2026-01-01T00:00:00.000Z", text });
+    const postings = [...Array(8)].map(() => mk("see vanta.com")).concat([...Array(42)].map(() => mk("Vanta is hiring")));
+    expect(evidenceFor("vanta.com", { postings, mentions: mentionCounts(postings) })).toMatch(/8 of 50.*board named after/);
+    const one = [mk("see vanta.com"), ...[...Array(25)].map(() => mk("Vanta"))];
+    expect(evidenceFor("vanta.com", { postings: one, mentions: mentionCounts(one) })).toBeNull();
+  });
 });

@@ -61,6 +61,8 @@ const iso = (v: unknown): string | null => {
 };
 const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
 const clean = (s: unknown) => unescape(typeof s === "string" ? s : "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+// Postings often name the company's site only inside a link, which clean() strips, so the links are kept as text too.
+const withLinks = (s: unknown) => { const raw = unescape(typeof s === "string" ? s : ""); return `${clean(raw)} ${[...raw.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]).join(" ")}`.trim(); };
 
 function boardSource(board: Board, slug: string): { api: string; boardUrl: string; parse: (data: unknown) => Posting[] | null } {
   const s = encodeURIComponent(slug);
@@ -71,7 +73,7 @@ function boardSource(board: Board, slug: string): { api: string; boardUrl: strin
     boardUrl: `https://boards.greenhouse.io/${s}`,
     // first_published is when the posting went up; updated_at changes on every edit, so it is not a publish date.
     parse: (d) => Array.isArray((d as { jobs?: unknown }).jobs)
-      ? (d as { jobs: Record<string, unknown>[] }).jobs.flatMap((j) => { const at = iso(j.first_published); return at && typeof j.absolute_url === "string" ? [{ title: clean(j.title), url: j.absolute_url, publishedAt: at, text: clean(j.content) }] : []; })
+      ? (d as { jobs: Record<string, unknown>[] }).jobs.flatMap((j) => { const at = iso(j.first_published); return at && typeof j.absolute_url === "string" ? [{ title: clean(j.title), url: j.absolute_url, publishedAt: at, text: withLinks(j.content) }] : []; })
       : null,
   };
   if (board === "Lever") return {
@@ -142,6 +144,8 @@ export function evidenceFor(domain: string, read: Pick<BoardRead, "postings" | "
   if (onDomain) return `a posting's link is on ${domain} (${onDomain.url})`;
   const total = read.postings.length, named = read.mentions[domain] ?? 0;
   if (total > 0 && named >= Math.max(1, Math.ceil(total / 2))) return `${named} of ${total} postings name ${domain} in their text`;
+  // The board is already the one named after the domain; a steady share of postings naming the domain ties it there.
+  if (total > 0 && named >= Math.max(2, Math.ceil(total / 10))) return `${named} of ${total} postings name ${domain} in their text (board named after ${domain})`;
   return null;
 }
 
