@@ -12,6 +12,7 @@ import { noticesSince, seasonOn } from "./notices.ts";
 import { freshCount, searchChecks } from "./local-checks.ts";
 import { answerLive, isPowerOnly } from "./live-feeds.ts";
 import { hiringCheck } from "./hiring-check.ts";
+import { fundingCheck } from "./funding-check.ts";
 import { noteSignal } from "./signals.ts";
 import { alertOwner } from "./owner-alerts.ts";
 import { NFT_COLLECTION, NFT_PIECES } from "./nfts.ts";
@@ -430,6 +431,16 @@ export const PRODUCTS: Product[] = [
     path: "/api/agent/hiring", usage: "GET ?domain=stripe.com", defaultPrice: "$0.25", alwaysPaid: true,
     async respond(u, _origin, _store, at) {
       return hiringCheck(u.searchParams.get("domain") ?? "", at ?? new Date());
+    },
+  },
+  {
+    id: "funding", title: "Funding check (company domain, SEC Form D)",
+    description: "Give a company's web domain. One answer gives its newest SEC Form D filing (a US private-offering notice): amount sold of amount offered, date of first sale, filed date, equity or not, the filer's legal name and CIK, and the filing's own link at sec.gov so it can be re-checked. A filer is used only when the company's own website states its legal name and that name matches exactly one SEC filer that is not an investment fund; a brand-name search alone is never used, because it ties brands to the wrong company. Labeled a Form D: the filing does not name the round or the valuation. If no filer can be tied to the domain with certainty, or there is no Form D, there is no answer and no charge, and the answer says which check failed and what would change it. Charged for each check, even with a site pass.",
+    includes: ["Newest Form D: amount sold, amount offered, first-sale date, filed date, equity or not, sec.gov link", "Filer legal name and CIK, and how it was tied to the domain", "reverifiedAt: when the filing was read", "On a miss: the check that failed, every step tried, and what would flip it"],
+    limits: ["US Regulation D filings only; a non-US company or a raise under another exemption is not seen.", "The round name (Seed, Series B) and valuation are not in a Form D and are never guessed.", "The site must state its legal name; many do not, and those are free refusals."],
+    path: "/api/agent/funding", usage: "GET ?domain=ramp.com", defaultPrice: "$0.25", alwaysPaid: true,
+    async respond(u, _origin, _store, at) {
+      return fundingCheck(u.searchParams.get("domain") ?? "", at ?? new Date());
     },
   },
 ];
