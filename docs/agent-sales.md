@@ -237,6 +237,23 @@ After the 1,000 free payments, create a key in PayAI's merchant dashboard
 (merchant.payai.network) and add `PAYAI_API_KEY_ID` and `PAYAI_API_KEY_SECRET`.
 The server signs with them locally and never sends the secret.
 
+### Listing in Coinbase's x402 Bazaar (CDP)
+
+Automated buyers scan Coinbase's x402 Bazaar catalog, and a service is listed
+there only when its payments settle through Coinbase's facilitator. To switch
+from PayAI to Coinbase:
+
+1. Create a free Secret API Key at portal.cdp.coinbase.com (API keys). Keep the
+   key ID and secret; Coinbase shows the secret only once.
+2. On the Railway **safehubby-app** service set `X402_FACILITATOR` = `cdp`,
+   `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET`. The other money switches stay as they are.
+
+Both key types Coinbase issues work (Ed25519 or EC). The server signs a
+two-minute token for each request with Node's own crypto and never sends the
+secret. If the key is missing or unreadable, paid answers are switched off with
+a clear message rather than taking money that cannot settle. Remove
+`X402_FACILITATOR` = `cdp` to go back to PayAI.
+
 ## The request check, the alerts feed and the approval page
 
 **Request check** (`src/request-check.ts`). Applies the rules in the book *Delegating Real-World Tasks* to a request an agent is about to give a

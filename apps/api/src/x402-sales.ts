@@ -22,6 +22,7 @@ import { checklistIndex, checklistText, findChecklist } from "./checklists.ts";
 import { BOOKS, readBook } from "./books.ts";
 import { looksLikePersonInBrowser } from "./visitor-kind.ts";
 import { payaiAuthHeaders } from "./payai-auth.ts";
+import { CDP_FACILITATOR, cdpAuthHeaders } from "./cdp-auth.ts";
 import { checkSpend } from "./spend-check.ts";
 import { FreeSamples, freeSamplesOn, nextFreeAt } from "./free-sample.ts";
 import { discoveryFor, llmsTxt, openApiDoc, serviceInfo, wellKnownX402, type Listed } from "./x402-discovery.ts";
@@ -57,12 +58,16 @@ export function x402Config(): Config | { error: string } {
   const network = process.env.X402_NETWORK?.trim() || TESTNET;
   const live = !TESTNETS.has(network);
   if (live && process.env.X402_ALLOW_MAINNET !== "yes") return { error: "Real-money networks are refused until the owner allows them." };
-  // "payai" is a name for PayAI's facilitator, which settles real USDC on Base. The default for test money is the free x402.org one.
+  // "payai" and "cdp" name facilitators that settle real USDC on Base; CDP's payments are also listed in Coinbase's x402
+  // Bazaar, which automated buyers scan. The default for test money is the free x402.org one.
   const named = process.env.X402_FACILITATOR?.trim().toLowerCase();
-  const facilitator = process.env.X402_FACILITATOR_URL?.trim() || (named === "payai" ? PAYAI_FACILITATOR : TESTNET_FACILITATOR);
+  const facilitator = process.env.X402_FACILITATOR_URL?.trim() || (named === "payai" ? PAYAI_FACILITATOR : named === "cdp" ? CDP_FACILITATOR : TESTNET_FACILITATOR);
+  if (facilitator === CDP_FACILITATOR && !(process.env.CDP_API_KEY_ID?.trim() && process.env.CDP_API_KEY_SECRET?.trim())) {
+    return { error: "Coinbase's facilitator needs CDP_API_KEY_ID and CDP_API_KEY_SECRET." };
+  }
   // x402.org's service is for test money only: pointing real money at it would never settle, so it is refused up front.
   if (live && /(^|\/\/)(www\.)?x402\.org\b/.test(facilitator)) return { error: "Real money needs a facilitator that settles on the real network: set X402_FACILITATOR=payai." };
-  return { payTo, network, facilitator, live, facilitatorName: facilitator === PAYAI_FACILITATOR ? "PayAI" : new URL(facilitator).hostname };
+  return { payTo, network, facilitator, live, facilitatorName: facilitator === PAYAI_FACILITATOR ? "PayAI" : facilitator === CDP_FACILITATOR ? "Coinbase CDP" : new URL(facilitator).hostname };
 }
 
 export type ProductAnswer = { status: 200 | 400 | 404; body: unknown; results: number; summary: string; words?: string; file?: { data: Buffer; filename: string } };
@@ -480,12 +485,14 @@ export const priceOf = (p: Product, u?: URL) => (u && p.priceFor?.(u)) || proces
 
 let cached: { key: string; server: Promise<x402ResourceServer> } | null = null;
 function serverFor(c: Config): Promise<x402ResourceServer> {
-  const key = `${c.network}|${c.facilitator}|${process.env.PAYAI_API_KEY_ID ?? ""}`;
+  const key = `${c.network}|${c.facilitator}|${process.env.PAYAI_API_KEY_ID ?? ""}|${process.env.CDP_API_KEY_ID ?? ""}`;
   if (cached?.key !== key) {
     // A PayAI key is optional: the first 1,000 payments per wallet settle without one. When it is set, it signs in.
     const id = process.env.PAYAI_API_KEY_ID?.trim();
     const secret = process.env.PAYAI_API_KEY_SECRET?.trim();
-    const auth = id && secret && c.facilitator === PAYAI_FACILITATOR ? payaiAuthHeaders(id, secret) : undefined;
+    const cdpId = process.env.CDP_API_KEY_ID?.trim(), cdpSecret = process.env.CDP_API_KEY_SECRET?.trim();
+    const auth = c.facilitator === CDP_FACILITATOR && cdpId && cdpSecret ? cdpAuthHeaders(cdpId, cdpSecret)
+      : id && secret && c.facilitator === PAYAI_FACILITATOR ? payaiAuthHeaders(id, secret) : undefined;
     const s = new x402ResourceServer(new HTTPFacilitatorClient({ url: c.facilitator, ...(auth ? { createAuthHeaders: async () => auth() } : {}) }))
       .register(c.network as `${string}:${string}`, new ExactEvmScheme());
     const ready = s.initialize().then(() => s);
