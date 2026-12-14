@@ -444,6 +444,9 @@ const EN = {
   "wingman.addCard": "Save a card under Payments to pay the {amount} extra for this one.",
   "wingman.billedNote": "{amount} a month, charged to your card through Stripe. Leave the club any time and the billing stops.",
   "wingman.error": "Could not update your membership.",
+  "wingman.publicBlurb": "Its own membership, separate from the assistant plans: {amount} a month, one group night or day out every month, with a cigar and a drink at every event.",
+  "wingman.publicHow": "You don't need a paid plan. Create a free account, then join the club from Billing.",
+  "wingman.publicCta": "Join the Wingman Club",
 } as const;
 
 export type TranslationKey = keyof typeof EN;
@@ -877,6 +880,9 @@ const ES: Record<TranslationKey, string> = {
   "wingman.addCard": "Guarda una tarjeta en Pagos para pagar los {amount} extra de esta salida.",
   "wingman.billedNote": "{amount} al mes, cobrado a tu tarjeta con Stripe. Sal del club cuando quieras y se detiene el cobro.",
   "wingman.error": "No se pudo actualizar tu membresía.",
+  "wingman.publicBlurb": "Una membresía aparte de los planes de asistente: {amount} al mes, una salida en grupo cada mes, con un puro y un trago en cada evento.",
+  "wingman.publicHow": "No necesitas un plan pagado. Crea una cuenta gratis y únete al club desde Facturación.",
+  "wingman.publicCta": "Unirme al Wingman Club",
 };
 
 const DICTS: Record<Language, Record<TranslationKey, string>> = { en: EN, es: ES };

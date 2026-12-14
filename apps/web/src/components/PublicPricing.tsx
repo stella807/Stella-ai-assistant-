@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  CONCIERGE_CATEGORIES, DRIVER_RATE_CARD, ELITE_ONLY, ERRAND_TIERS, PA_HOURLY_RATE_CENTS, errandPayoutCents,
+  CLUB_MONTHLY_DUES_CENTS, CONCIERGE_CATEGORIES, DRIVER_RATE_CARD, ELITE_ONLY, ERRAND_TIERS, PA_HOURLY_RATE_CENTS, errandPayoutCents,
   QUICK_TASK_CATEGORIES, defaultHoursFor, featureLabel,
   includedConciergeHours, isElitePlan, isHourlyCategory, minutesFor, serviceFeeFor,
   type LaunchOffer, type Plan, type PlanId,
@@ -95,6 +95,15 @@ export function PublicPricing({ onGetStarted }: { onGetStarted: () => void }) {
           thousands next to the everyday plans made those look odd, and nobody
           can join it yet. Members who ask are told about it directly. */}
       {eliteUnlock?.unlocked && <EliteShowcase plans={plans.filter((p) => isElitePlan(p.id as PlanId))} eliteUnlock={eliteUnlock} />}
+
+      {/* The club is its own membership, so a visitor sees it and its price
+          here and can join on a free account, without buying a PA plan. */}
+      <section className="card stack" aria-label={t("wingman.title")}>
+        <h2>{t("wingman.title")}</h2>
+        <p className="small muted" style={{ margin: 0 }}>{t("wingman.publicBlurb").replace("{amount}", money(CLUB_MONTHLY_DUES_CENTS))}</p>
+        <p className="tiny muted" style={{ margin: 0 }}>{t("wingman.publicHow")}</p>
+        <button className="btn btn-ghost btn-block" onClick={onGetStarted}>{t("wingman.publicCta")}</button>
+      </section>
 
       {/* The two services, priced and kept apart. */}
       <section className="card stack">

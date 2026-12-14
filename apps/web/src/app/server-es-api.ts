@@ -93,7 +93,6 @@ export const API_ES: Record<string, string> = {
   "Sent a concierge instead of going alone": "Envió un concierge en vez de ir solo",
   "The task could not be booked.": "No se pudo reservar la tarea.",
   "That task is already closed.": "Esa tarea ya está cerrada.",
-  "The Wingman Club is by invitation only.": "El Wingman Club es solo por invitación.",
   "Only club members can ask the club assistant.": "Solo los socios del club pueden pedirle al asistente del club.",
   "Tell the club assistant what you would like arranged.": "Dile al asistente del club qué quieres que organice.",
   "That username and password do not match.": "Ese usuario y esa contraseña no coinciden.",

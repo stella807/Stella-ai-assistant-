@@ -3874,7 +3874,10 @@ export const routes: Record<string, Handler> = {
     const pick = pickMonthlyExperience(ctx.now());
     return {
       isMember: Boolean(traveler.clubMember),
-      invited: Boolean(traveler.clubInvited || traveler.clubMember || isElitePlan(traveler.planId as PlanId)),
+      // Open to any account at the owner's direction (2026-12-14): the club is
+      // its own membership and needs no PA plan or invite. The field stays so
+      // older app builds that read it keep showing the club.
+      invited: true,
       memberCount,
       breakEvenMembers: minMembersForOverhead(),
       overheadCovered: overheadCovered(memberCount),
@@ -3916,9 +3919,6 @@ export const routes: Record<string, Handler> = {
     const me = actor(ctx);
     const self = ctx.store.data.travelers.find((t) => t.id === me);
     if (!self) throw notFound("Traveler");
-    if (!self.clubInvited && !self.clubMember && !isElitePlan(self.planId as PlanId)) {
-      throw new HttpError(403, "The Wingman Club is by invitation only.");
-    }
     // With Stripe live, membership is bought: joining free would skip the $99.
     // Elite is the exception, since Safehubby pays those dues.
     if (isAutomatic(stripeProcessor.status) && !self.clubMember && !isElitePlan(self.planId as PlanId)) {
@@ -4057,7 +4057,6 @@ export const routes: Record<string, Handler> = {
     const traveler = ctx.store.data.travelers.find((t) => t.id === me);
     if (!traveler) throw notFound("Traveler");
     if (isElitePlan(traveler.planId as PlanId)) throw new HttpError(409, "The Wingman Club is included with Elite, so there is nothing to pay.");
-    if (!traveler.clubInvited && !traveler.clubMember) throw new HttpError(403, "The Wingman Club is by invitation only.");
     const existing = ctx.store.data.clubSubscriptions?.[me];
     if (traveler.clubMember && existing && existing.status !== "canceled") throw new HttpError(409, "You are already a member.");
     const base = process.env.SAFEHUBBY_PUBLIC_URL ?? "https://safehubby.com";

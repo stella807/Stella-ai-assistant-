@@ -7665,7 +7665,7 @@ describe("desk tasks — the assistant's job that does not need feet", () => {
   });
 });
 
-describe("the Wingman Club is by invitation, run by the club assistant", () => {
+describe("the Wingman Club is open to any account, run by the club assistant", () => {
   useAdminKey();
   const keyed = async (role: string, email: string) => {
     const created = await callAdmin("POST", "/api/admin/master-accounts", { name: "Club Desk", email, role });
@@ -7674,13 +7674,11 @@ describe("the Wingman Club is by invitation, run by the club assistant", () => {
     return { Cookie: `sh_master_session=${token}` };
   };
 
-  it("refuses an uninvited customer, and welcomes one who was invited", async () => {
-    expect((await call("GET", "/api/club/status", undefined, sam)).json.invited).toBe(false);
-    expect((await call("POST", "/api/club/join", {}, sam)).status).toBe(403);
-    const desk = await keyed("club-assistant", "club@example.com");
-    expect((await call("POST", "/api/master/club/invite", { travelerId: samId }, null, desk)).status).toBe(200);
+  it("lets a customer on any plan, Free included, see and join the club without an invite", async () => {
+    store.update((db) => { const t = db.travelers.find((x) => x.id === samId)!; t.clubInvited = false; t.planId = "free"; });
     expect((await call("GET", "/api/club/status", undefined, sam)).json.invited).toBe(true);
     expect((await call("POST", "/api/club/join", {}, sam)).status).toBe(200);
+    expect(store.data.travelers.find((t) => t.id === samId)!.clubMember).toBe(true);
   });
 
   it("keeps the club desk away from a secretary", async () => {
@@ -7864,9 +7862,9 @@ describe("the Wingman Club — modeled economics, no billing wired to it yet", (
       expect(join.status).toBe(402);
       expect(join.json.error).toMatch(/\$99 a month/);
       expect(store.data.travelers.find((t) => t.id === samId)!.clubMember).toBeFalsy();
-      // Not invited: no checkout either.
+      // No invite needed to pay: the checkout is not refused for a missing invite.
       store.update((db) => { db.travelers.find((t) => t.id === samId)!.clubInvited = false; });
-      expect((await call("POST", "/api/club/checkout-session", {}, sam)).status).toBe(403);
+      expect((await call("POST", "/api/club/checkout-session", {}, sam)).status).not.toBe(403);
     } finally {
       delete process.env.STRIPE_SECRET_KEY;
       delete process.env.STRIPE_PUBLISHABLE_KEY;

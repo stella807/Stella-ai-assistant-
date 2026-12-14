@@ -39,7 +39,7 @@ export function WingmanClub() {
     return () => clearInterval(timer);
   }, [paying]);
 
-  // By invitation: anyone not invited never sees that the club exists.
+  // Open to every account (the API says invited for all); null only while loading.
   if (!status || !status.invited) return null;
 
   const rsvp = async (action: "in" | "out") => {
