@@ -101,6 +101,9 @@ export function PublicPricing({ onGetStarted }: { onGetStarted: () => void }) {
       <section className="card stack" aria-label={t("wingman.title")}>
         <h2>{t("wingman.title")}</h2>
         <p className="small muted" style={{ margin: 0 }}>{t("wingman.publicBlurb").replace("{amount}", money(CLUB_MONTHLY_DUES_CENTS))}</p>
+        <img src="/img/wingman-gift-box.jpg" alt={t("wingman.giftBoxAlt")} loading="lazy"
+          style={{ width: "100%", height: "auto", borderRadius: 12, display: "block" }} />
+        <p className="small" style={{ margin: 0 }}>{t("wingman.giftBox")}</p>
         <p className="tiny muted" style={{ margin: 0 }}>{t("wingman.publicHow")}</p>
         <button className="btn btn-ghost btn-block" onClick={onGetStarted}>{t("wingman.publicCta")}</button>
       </section>

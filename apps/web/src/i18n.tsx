@@ -447,6 +447,8 @@ const EN = {
   "wingman.publicBlurb": "Its own membership, separate from the assistant plans: {amount} a month, one group night or day out every month, with a cigar and a drink at every event.",
   "wingman.publicHow": "You don't need a paid plan. Create a free account, then join the club from Billing.",
   "wingman.publicCta": "Join the Wingman Club",
+  "wingman.giftBox": "Every month, a gift box comes with your membership: a cigar, a bottle of bourbon, two crystal glasses, a cutter, a lighter, a leather cigar case and a handwritten note. Your night in, already handled.",
+  "wingman.giftBoxAlt": "The Wingman Club monthly gift box: a cigar, a bottle of bourbon, two crystal glasses, a cigar cutter, a lighter, a leather case and a handwritten note",
 } as const;
 
 export type TranslationKey = keyof typeof EN;
@@ -883,6 +885,8 @@ const ES: Record<TranslationKey, string> = {
   "wingman.publicBlurb": "Una membresía aparte de los planes de asistente: {amount} al mes, una salida en grupo cada mes, con un puro y un trago en cada evento.",
   "wingman.publicHow": "No necesitas un plan pagado. Crea una cuenta gratis y únete al club desde Facturación.",
   "wingman.publicCta": "Unirme al Wingman Club",
+  "wingman.giftBox": "Cada mes, tu membresía trae una caja de regalo: un puro, una botella de bourbon, dos vasos de cristal, un cortapuros, un encendedor, un estuche de cuero para puros y una nota escrita a mano. Tu noche en casa, ya resuelta.",
+  "wingman.giftBoxAlt": "La caja de regalo mensual del Wingman Club: un puro, una botella de bourbon, dos vasos de cristal, un cortapuros, un encendedor, un estuche de cuero y una nota escrita a mano",
 };
 
 const DICTS: Record<Language, Record<TranslationKey, string>> = { en: EN, es: ES };

@@ -79,6 +79,9 @@ export function WingmanClub() {
       <div className="wm-eyebrow">{t("wingman.eyebrow")}</div>
       <h3 className="wm-title">{t("wingman.title")}</h3>
       <p className="wm-tagline">{t("wingman.tagline")}</p>
+      <img src="/img/wingman-gift-box.jpg" alt={t("wingman.giftBoxAlt")} loading="lazy"
+        style={{ width: "100%", height: "auto", borderRadius: 12, display: "block", margin: "8px 0" }} />
+      <p className="small">{t("wingman.giftBox")}</p>
 
       <div className="wm-photo">
         <img src="/img/wingman-bourbon-cigar.jpg" alt={es ? "Un vaso de bourbon con hielo y un puro sobre un barril de roble" : "A glass of bourbon over ice and a cigar resting on an oak barrel"} width={1100} height={864} />
