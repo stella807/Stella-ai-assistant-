@@ -53,6 +53,9 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
 }) {
   const { t, language } = useLanguage();
   const [startInSignup, setStartInSignup] = useState(false);
+  // Every "get started" and "join" button opens the sign-up form AND moves the
+  // carousel to it; setting the mode alone left the visitor on the same slide.
+  const goToSignup = () => { setStartInSignup(true); carousel.current?.goTo(SIGNUP_SLIDE); };
   const carousel = useRef<CarouselHandle>(null);
 
   // Leadership gets its own slide rather than sharing slide one. Three cards
@@ -73,13 +76,13 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
     // every other screen stays a readable column (styles/desktop.css).
     <div className="stack landing">
       <LuxuryHero
-        onStart={() => { setStartInSignup(true); carousel.current?.goTo(SIGNUP_SLIDE); }}
+        onStart={goToSignup}
         onPrices={() => carousel.current?.goTo(2)}
       />
 
       {/* The people most likely to need this come first: family off the island with a parent here. Jets and yachts come later. */}
       <FamilySection
-        onStart={() => { setStartInSignup(true); carousel.current?.goTo(SIGNUP_SLIDE); }}
+        onStart={goToSignup}
         onPrices={() => carousel.current?.goTo(2)}
       />
 
@@ -121,7 +124,7 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
           <WhatWeDoSection />
           <FirstAssistantCard />
           <ComparisonSection />
-          <button className="btn btn-primary btn-block" onClick={() => { setStartInSignup(true); carousel.current?.goTo(SIGNUP_SLIDE); }}>
+          <button className="btn btn-primary btn-block" onClick={goToSignup}>
             {t("landing.getStarted")}
           </button>
         </section>
@@ -131,7 +134,7 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
             an app you are about to trust with where you are at 1am. */}
         <section className="slide" aria-label={t("slide.leadership")}>
           <LeadershipSection />
-          <button className="btn btn-primary btn-block" onClick={() => { setStartInSignup(true); carousel.current?.goTo(SIGNUP_SLIDE); }}>
+          <button className="btn btn-primary btn-block" onClick={goToSignup}>
             {t("landing.getStarted")}
           </button>
         </section>
@@ -143,7 +146,7 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
               screen. */}
           {/* Who comes, where, and what to do in a problem come before the plans: trust first, price second. */}
           <TrustSection />
-          <PublicPricing onGetStarted={() => setStartInSignup(true)} />
+          <PublicPricing onGetStarted={goToSignup} />
         </section>
 
         {/* 4 — sign up, with how it works right beside the form so nobody has
