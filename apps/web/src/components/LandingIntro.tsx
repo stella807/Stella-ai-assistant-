@@ -5,6 +5,7 @@ import { LeadershipSection, MissionSection, WhatWeDoSection } from "./AboutScree
 import { AuthScreen } from "./AuthScreen.tsx";
 import { NewsletterSignup } from "./NewsletterSignup.tsx";
 import { PublicPricing } from "./PublicPricing.tsx";
+import { WingmanClubCard } from "./WingmanClubCard.tsx";
 import { TrustSection } from "./TrustSection.tsx";
 import { Footer } from "./Footer.tsx";
 import { FirstAssistantCard } from "./FirstAssistantCard.tsx";
@@ -75,6 +76,9 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
     // `landing` lets the desktop layout give this page the full width while
     // every other screen stays a readable column (styles/desktop.css).
     <div className="stack landing">
+      {/* The owner's call: the club is the first thing a visitor sees. */}
+      <WingmanClubCard onJoin={goToSignup} />
+
       <LuxuryHero
         onStart={goToSignup}
         onPrices={() => carousel.current?.goTo(2)}
