@@ -194,6 +194,8 @@ const EN = {
 
   "auth.signIn": "Sign in",
   "auth.createAccount": "Create account",
+  "landing.freeTitle": "Create your free account",
+  "landing.freeBlurb": "No card and no plan needed. Sign up free, then pick a plan or join the Wingman Club whenever you want.",
   "auth.welcomeBack": "Welcome back",
   "auth.setUp": "Set up Safehubby",
   "auth.yourName": "Your name",
@@ -635,6 +637,8 @@ const ES: Record<TranslationKey, string> = {
 
   "auth.signIn": "Iniciar sesión",
   "auth.createAccount": "Crear cuenta",
+  "landing.freeTitle": "Crea tu cuenta gratis",
+  "landing.freeBlurb": "Sin tarjeta y sin plan. Regístrate gratis y luego elige un plan o únete al Wingman Club cuando quieras.",
   "auth.welcomeBack": "Bienvenido de nuevo",
   "auth.setUp": "Configura Safehubby",
   "auth.yourName": "Tu nombre",

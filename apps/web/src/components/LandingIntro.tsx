@@ -84,6 +84,14 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
         onPrices={() => carousel.current?.goTo(2)}
       />
 
+      {/* Right under the hero and its WhatsApp button: a free account, no plan
+          and no card, so nobody has to find the sign-up slide first. */}
+      <section className="card stack glow-border" aria-label={t("landing.freeTitle")}>
+        <h2 style={{ margin: 0 }}>{t("landing.freeTitle")}</h2>
+        <p className="small muted" style={{ margin: 0 }}>{t("landing.freeBlurb")}</p>
+        <AuthScreen onSignedIn={onSignedIn} startInSignup />
+      </section>
+
       {/* The people most likely to need this come first: family off the island with a parent here. Jets and yachts come later. */}
       <FamilySection
         onStart={goToSignup}
