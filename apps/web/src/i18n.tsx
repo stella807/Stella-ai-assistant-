@@ -238,6 +238,9 @@ const EN = {
   "work.staffCta": "See open roles →",
 
   "slide.pricing": "What it costs",
+  "slide.wingman": "Wingman Club",
+  "wingman.rotationTitle": "One outing a month, from this rotation",
+  "wingman.rotationNote": "Three months in four the outing is a lighter one, included in the {amount}. The bigger days carry a {credit} credit from your dues, and you pay the rest only if you sign up to go.",
   "pricing.heading": "What it costs",
   "pricing.subtitle": "Every price, before you make an account. The safety basics are free and always will be.",
   "pricing.plan": "Plan",
@@ -676,6 +679,9 @@ const ES: Record<TranslationKey, string> = {
   "work.staffCta": "Ver puestos disponibles →",
 
   "slide.pricing": "Cuánto cuesta",
+  "slide.wingman": "Wingman Club",
+  "wingman.rotationTitle": "Una salida al mes, de esta rotación",
+  "wingman.rotationNote": "Tres de cada cuatro meses la salida es más ligera e incluida en los {amount}. Los días más grandes traen un crédito de {credit} de tu cuota, y pagas el resto solo si te apuntas.",
   "pricing.heading": "Cuánto cuesta",
   "pricing.subtitle": "Todos los precios, antes de crear una cuenta. Lo básico de seguridad es gratis y siempre lo será.",
   "pricing.plan": "Plan",

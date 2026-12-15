@@ -5,7 +5,7 @@ import { LeadershipSection, MissionSection, WhatWeDoSection } from "./AboutScree
 import { AuthScreen } from "./AuthScreen.tsx";
 import { NewsletterSignup } from "./NewsletterSignup.tsx";
 import { PublicPricing } from "./PublicPricing.tsx";
-import { WingmanClubCard } from "./WingmanClubCard.tsx";
+import { WingmanClubCard, WingmanClubRotation } from "./WingmanClubCard.tsx";
 import { TrustSection } from "./TrustSection.tsx";
 import { Footer } from "./Footer.tsx";
 import { FirstAssistantCard } from "./FirstAssistantCard.tsx";
@@ -67,7 +67,7 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
   // form on purpose — asking someone to make an account to find out the
   // price is the one thing the rest of this app never does.
   const labels: TranslationKey[] = [
-    "slide.about", "slide.leadership", "slide.pricing", "slide.signup", "slide.work",
+    "slide.about", "slide.leadership", "slide.pricing", "slide.signup", "slide.wingman", "slide.work",
   ];
   const SIGNUP_SLIDE = 3;
   const invitedBy = incomingReferralCode();
@@ -172,7 +172,13 @@ export function LandingIntro({ onSignedIn, onDrive, onWorkWithUs, launch }: {
           {!serviceIsLive(new Date()) && <NewsletterSignup source="landing" />}
         </section>
 
-        {/* 5 — the other side of the app: the people who work it. */}
+        {/* 5 — the Wingman Club, readable without an account. */}
+        <section className="slide" aria-label={t("slide.wingman")}>
+          <WingmanClubCard onJoin={goToSignup} />
+          <WingmanClubRotation />
+        </section>
+
+        {/* 6 — the other side of the app: the people who work it. */}
         <section className="slide" aria-label={t("slide.work")}>
           <section className="card stack">
             <h2>{t("work.heading")}</h2>
