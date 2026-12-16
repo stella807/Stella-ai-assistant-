@@ -494,6 +494,20 @@ export function versionOf(p: Product): string {
 
 export const priceOf = (p: Product, u?: URL) => (u && p.priceFor?.(u)) || process.env[`X402_PRICE_${p.id.toUpperCase()}`]?.trim() || p.defaultPrice;
 
+const dollars = (price: string) => Number(price.replace(/[^0-9.]/g, "")) || Infinity;
+
+/** Strangers trust what they can check before paying, so ?info on a pricier product names the cheapest real call to try first.
+ *  Only products an agent can call straight away (no slug to fill, no site pass) qualify. */
+export function tryFirst(product: Product, origin: string) {
+  const cheapest = PRODUCTS.filter((p) => !p.path.includes("{") && !p.requiresPass)
+    .reduce<Product | undefined>((best, p) => (!best || dollars(priceOf(p)) < dollars(priceOf(best)) ? p : best), undefined);
+  if (!cheapest || cheapest.id === product.id || dollars(priceOf(cheapest)) >= dollars(priceOf(product))) return undefined;
+  return {
+    id: cheapest.id, title: cheapest.title, price: priceOf(cheapest), endpoint: `${origin}${cheapest.path}`, usage: cheapest.usage,
+    why: "The cheapest real call in this store. Try it for a cent to see how we answer and settle before paying for a bigger one.",
+  };
+}
+
 let cached: { key: string; server: Promise<x402ResourceServer> } | null = null;
 function serverFor(c: Config): Promise<x402ResourceServer> {
   const key = `${c.network}|${c.facilitator}|${process.env.PAYAI_API_KEY_ID ?? ""}|${process.env.CDP_API_KEY_ID ?? ""}`;
@@ -800,7 +814,10 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const config = x402Config();
   if ("error" in config) return json(res, 503, { error: config.error });
   const price = priceOf(product, url);
-  if (url.searchParams.has("info")) return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live });
+  if (url.searchParams.has("info")) {
+    const sample = tryFirst(product, origin);
+    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(sample ? { tryFirst: sample } : {}) });
+  }
 
   const answer = await product.respond(url, origin, store, now());
   // A visitor with a valid site pass already paid for the visit: the store is part of it.

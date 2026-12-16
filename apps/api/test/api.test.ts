@@ -3677,6 +3677,15 @@ describe("biweekly payroll", () => {
           expect(body.whatYouGet.limits.join(" ")).toMatch(/not a forecast|not a prediction/i);
         });
 
+        it("points ?info on a pricier product at the cheapest real call, so a stranger can try the store for a cent first", async () => {
+          const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
+          expect(info.tryFirst).toMatchObject({ price: "$0.01" });
+          expect(info.tryFirst.endpoint).toMatch(/^http.*\/api\/agent\//);
+          expect(info.tryFirst.why).toMatch(/cent/i);
+          const cheap: any = await (await fetch(`${base}/api/agent/facts?info`)).json();
+          expect(cheap.tryFirst).toBeUndefined();
+        });
+
         it("gives each product a version derived from what it includes, its limits and its price, the same in ?info and the catalog", async () => {
           const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
           expect(info.version).toMatch(/^[0-9a-f]{12}$/);
