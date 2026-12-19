@@ -3082,6 +3082,53 @@ describe("biweekly payroll", () => {
       expect(sales.recent[0]).toMatchObject({ payer: "0xbuyer", transaction: "0xtx" });
     });
 
+    it("keeps a paid answer for 7 days: the same payment again gets it back free, never a second charge, and never for another question", async () => {
+      const { encodePaymentSignatureHeader } = await import("@x402/core/http");
+      const required: any = await (await raw()).json();
+      const sig = encodePaymentSignatureHeader({ x402Version: 2, resource: required.resource, accepted: required.accepts[0], payload: { signature: "0xsig-keep", authorization: {} } } as any);
+      const first = await raw({ "payment-signature": sig });
+      expect(first.status).toBe(200);
+      const firstText = await first.text();
+      const settles = seen.filter((u) => u.endsWith("/settle")).length;
+      const salesBefore = (await callAdmin("GET", "/api/master/agent-sales")).json.recent.length;
+      // The response was lost; the buyer retries with the same signed payment.
+      const again = await raw({ "payment-signature": sig });
+      expect(again.status).toBe(200);
+      expect(await again.text()).toBe(firstText);
+      expect(again.headers.get("payment-response")).toBeTruthy();
+      expect(again.headers.get("x-safehubby-signature")).toContain('payment="eip155:84532:0xtx"');
+      expect(seen.filter((u) => u.endsWith("/settle")).length).toBe(settles);
+      expect((await callAdmin("GET", "/api/master/agent-sales")).json.recent.length).toBe(salesBefore);
+      // That payment bought one question: it cannot be spent again on another.
+      const other = await raw({ "payment-signature": sig }, "?q=Is%20there%20a%20free%20plan%3F");
+      expect(other.status).toBe(409);
+      expect(seen.filter((u) => u.endsWith("/settle")).length).toBe(settles);
+      // The window is published before anyone pays, in the catalog and on each product.
+      const cat: any = await (await fetch(`${base}/api/agent/catalog`)).json();
+      expect(cat.retry).toMatchObject({ keptDays: 7 });
+      expect(((await (await raw({}, "?info")).json()) as any).retry).toMatchObject({ keptDays: 7 });
+      expect(required.resource.description).toMatch(/kept 7 days/);
+      // After the window the kept answer is gone, and the payment goes through the facilitator again.
+      clock = new Date(clock.getTime() + 8 * 86_400_000);
+      await raw({ "payment-signature": sig });
+      expect(seen.filter((u) => u.endsWith("/settle")).length).toBe(settles + 1);
+    });
+
+    it("counts a valid payment it had to turn away, with the reason and no wallet, and tells the buyer it was logged and not charged", async () => {
+      const { encodePaymentSignatureHeader } = await import("@x402/core/http");
+      const required: any = await (await raw()).json();
+      const sig = encodePaymentSignatureHeader({ x402Version: 2, resource: required.resource, accepted: required.accepts[0], payload: { signature: "0xsig-refused", authorization: { from: "0x2222222222222222222222222222222222222222" } } } as any);
+      const before: any = (await callAdmin("GET", "/api/master/signals")).json;
+      const res = await raw({ "payment-signature": sig }, "?q=x");
+      expect(res.status).toBe(400);
+      expect(res.headers.get("x-safehubby-attempt")).toMatch(/logged.*no charge/i);
+      expect(seen.some((u) => u.endsWith("/settle"))).toBe(false);
+      const after: any = (await callAdmin("GET", "/api/master/signals")).json;
+      expect(after.payments.attempts["refused: 400"]).toBe((before.payments.attempts["refused: 400"] ?? 0) + 1);
+      // Who was turned away is not kept: a list of almost-buyers is not something to hold.
+      expect(after.payments.wallets).toBe(before.payments.wallets);
+    });
+
     it("goes live only with every real-money switch, and only through a facilitator that settles real money", async () => {
       const { x402Config } = await import("../src/x402-sales.ts");
       const keys = ["X402_NETWORK", "X402_ALLOW_MAINNET", "X402_FACILITATOR", "X402_FACILITATOR_URL"];

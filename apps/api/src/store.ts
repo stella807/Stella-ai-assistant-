@@ -291,6 +291,8 @@ export interface Db {
   signingKeyHistory?: { keyId: string; publicKeyPem: string; retiredAt: string; validFrom?: string | null }[];
   /** A fingerprint of every answer the agent store has signed, so it can later be asked whether the answer is still current. */
   receipts?: { sha256: string; product: string; target: string; at: string; keyId: string }[];
+  /** Paid answers kept for a while, so a buyer whose response was lost gets it again by resending the same signed payment. */
+  paidAnswers?: { key: string; request: string; product: string; at: string; body: string; headers: Record<string, string>; payment?: string }[];
   /** Signs the visit passes sold to AI crawlers; made on first use and never shown. */
   sitePassSecret?: string;
   /** Safehubby Business: other companies' own AI employees. Each business's data stays apart from every other's. */

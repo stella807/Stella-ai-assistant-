@@ -576,6 +576,26 @@ export function signingKeyFor(store: StoreLike): SigningKeyRecord {
 /** What "created" in a signature is, so nobody mistakes it for a stronger clock than it is. */
 const SIGNING_CLOCK = "created is this server's UTC clock at the moment of signing, not a chain or third-party timestamp. A paid answer also names its payment, whose transaction has its own block time on the chain: an independent clock to compare it with.";
 
+
+/** How long a paid answer is kept for a retry. Published in the catalog, on each product and in every request for payment. */
+export const ANSWER_KEPT_DAYS = 7;
+const RETRY_LINE = `A paid answer is kept ${ANSWER_KEPT_DAYS} days: if it does not reach you, send the same request with the same PAYMENT-SIGNATURE and get it again, free.`;
+const RETRY_INFO = {
+  keptDays: ANSWER_KEPT_DAYS,
+  how: `If a paid answer does not reach you, send the same request again with the same PAYMENT-SIGNATURE header within ${ANSWER_KEPT_DAYS} days. You get the same answer again, free, and are never charged twice. Only the signed payment brings it back, not a transaction id. The same payment cannot buy a different question. Books (PDF files) are not kept. After ${ANSWER_KEPT_DAYS} days, or for anything else, email ${CONTACT_EMAIL}.`,
+};
+const KEPT_LIMIT = 2000;
+
+/** The request an answer was bought for, with its parameters in a fixed order so a reordered retry is the same purchase. */
+function requestKey(url: URL): string {
+  const q = new URLSearchParams(url.searchParams); q.sort();
+  const query = q.toString();
+  return query ? `${url.pathname}?${query}` : url.pathname;
+}
+/** Kept answers are found by a hash of the exact signed payment, which only the payer holds; a public transaction id is not enough. */
+const paymentKey = (signature: string) => createHash("sha256").update(signature).digest("hex");
+const keptFresh = (at: string, now: Date) => now.getTime() - Date.parse(at) < ANSWER_KEPT_DAYS * 86_400_000;
+
 /** Sends a product's answer with a signature over the exact bytes and the address that was asked. */
 const RECEIPT_LIMIT = 20_000;
 
@@ -602,7 +622,7 @@ function catalog(origin: string, store: StoreLike) {
   const on = !("error" in config);
   return {
     seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC" } : null,
-    available: on, note: on ? undefined : config.error,
+    available: on, note: on ? undefined : config.error, retry: RETRY_INFO,
     checkedNow: freshCount(store.data.localChecks ?? [], new Date()),
     products: PRODUCTS.map((p) => ({ id: p.id, title: p.title, description: shownDescription(p.description), ...(p.includes ? { includes: p.includes } : {}), ...(p.limits ? { limits: p.limits } : {}), endpoint: `${origin}${p.path}`, usage: p.usage, price: priceOf(p), version: versionOf(p), info: `${origin}${p.path.replace("{slug}", "example")}?info` })),
     freeSample: freeSamplesOn() ? {
@@ -650,6 +670,8 @@ export async function takePayment(
     onAsk?: () => void; onPaid?: () => void;
     /** A payment header arrived and it ended this way, with the paying wallet where it could be read. For the owner's numbers only. */
     onAttempt?: (outcome: string, wallet?: string) => void;
+    /** The answer bought here is kept for a retry (see keepAnswer), so the request for payment says so. */
+    keepsAnswer?: boolean;
   },
 ): Promise<{ amount: string; payer?: string; transaction?: string; network: string; headers: Record<string, string> } | null> {
   const config = x402Config();
@@ -664,7 +686,7 @@ export async function takePayment(
     [{ scheme: "exact", price: opts.price, network: config.network as `${string}:${string}`, payTo: config.payTo }], {},
   );
   // Agents can send email but not WhatsApp, so every request for payment says where to write.
-  const resource = { url: `${opts.origin}${opts.path}`, description: `${opts.description} Questions: ${CONTACT_EMAIL}.`, mimeType: "application/json", ...serviceInfo(opts.origin) };
+  const resource = { url: `${opts.origin}${opts.path}`, description: `${opts.description}${opts.keepsAnswer ? ` ${RETRY_LINE}` : ""} Questions: ${CONTACT_EMAIL}.`, mimeType: "application/json", ...serviceInfo(opts.origin) };
   const ask = async (error?: string) => {
     const required = await server.createPaymentRequiredResponse(requirements, resource, error, opts.discovery);
     json(res, 402, required, { "PAYMENT-REQUIRED": encodePaymentRequiredHeader(required), ...expose });
@@ -686,8 +708,13 @@ export async function takePayment(
   if (!verified.isValid) { opts.onAttempt?.(`invalid: ${verified.invalidReason ?? "unknown"}`, who); return ask(`Payment not valid: ${verified.invalidReason ?? "unknown reason"}`); }
 
   // A request that cannot be answered (an unknown article, a missing question) is refused before any money moves.
+  // It is still counted, by reason only: a ready buyer turned away must not look like nobody calling. No wallet is kept.
   const refusal = opts.beforeSettle?.();
-  if (refusal) { json(res, refusal.status, refusal.body); return null; }
+  if (refusal) {
+    opts.onAttempt?.(`refused: ${refusal.status}`);
+    json(res, refusal.status, refusal.body, { "X-Safehubby-Attempt": "Logged this attempt. No charge.", "access-control-expose-headers": "X-Safehubby-Attempt" });
+    return null;
+  }
   // Settled before anything is given, so nothing is given away on a payment that fails.
   let settled;
   try { settled = await server.settlePayment(payload, match); } catch (err) { opts.onAttempt?.("facilitator-error: settle", who); throw err; }
@@ -816,7 +843,18 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const price = priceOf(product, url);
   if (url.searchParams.has("info")) {
     const sample = tryFirst(product, origin);
-    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(sample ? { tryFirst: sample } : {}) });
+    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(product.id === "books" ? {} : { retry: RETRY_INFO }), ...(sample ? { tryFirst: sample } : {}) });
+  }
+
+  // A retry with a payment that already bought an answer gets that answer back, without asking the facilitator again.
+  const paying = first(req.headers["payment-signature"]);
+  if (paying) {
+    const key = paymentKey(paying);
+    const kept = (store.data.paidAnswers ?? []).find((a) => a.key === key && keptFresh(a.at, now()));
+    if (kept) {
+      if (kept.request !== requestKey(url)) return json(res, 409, { error: `This payment already bought an answer to a different request (${kept.request}). Send that request to get it again, or pay again for this one.`, retry: RETRY_INFO });
+      return sendSigned(res, JSON.parse(kept.body), kept.headers, store, now(), req.url ?? url.pathname, undefined, kept.product, kept.payment);
+    }
   }
 
   const answer = await product.respond(url, origin, store, now());
@@ -825,6 +863,7 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const paid = await takePayment(req, res, {
     path: url.pathname, origin, price, description: shownDescription(product.description), discovery: discoveryFor(product, url.pathname),
     beforeSettle: () => (answer.status !== 200 ? { status: answer.status, body: answer.body } : null),
+    keepsAnswer: !answer.file,
     // A request that can never be answered (no question, no such article) says nothing about demand, so it is not counted.
     onAsk: () => {
       alertIfPersonCould(store, now(), product.id, answer);
@@ -850,5 +889,13 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   // The money has moved by now, so an odd transaction id from the facilitator must never stop the answer: it is then signed
   // without the payment, as an unpaid answer is, rather than not sent.
   const ref = paid.transaction ? `${paid.network}:${paid.transaction}` : "";
-  return sendSigned(res, answer.body, paid.headers, store, now(), req.url ?? url.pathname, answer.file, product.id, isPaymentRef(ref) ? ref : undefined);
+  const payment = isPaymentRef(ref) ? ref : undefined;
+  // Kept before it is sent, so an answer lost on the way can still be fetched again. Files are too big to keep.
+  if (paying && !answer.file) {
+    const at = now();
+    store.update((db) => {
+      db.paidAnswers = [...(db.paidAnswers ?? []).filter((a) => keptFresh(a.at, at)), { key: paymentKey(paying), request: requestKey(url), product: product.id, at: at.toISOString(), body: JSON.stringify(answer.body), headers: paid.headers, ...(payment ? { payment } : {}) }].slice(-KEPT_LIMIT);
+    });
+  }
+  return sendSigned(res, answer.body, paid.headers, store, now(), req.url ?? url.pathname, answer.file, product.id, payment);
 }

@@ -32,6 +32,8 @@ money (Base Sepolia) until the owner decides otherwise.
 | Approval page: plain text an agent shows the person it works for, with the live prices (free, no pass needed) | `/api/agent/approval?lang=en\|es` | free |
 
 Add `?info` to any product address for a free description. On a product that costs more than the cheapest one, `?info` also carries `tryFirst`: the cheapest real call in the store (today $0.01), so a stranger can test how we answer and settle for a cent before paying more. It carries a `version` (also in the catalog) computed from what the product includes, its limits, its usage and its price, so an owner can approve "this URL, up to this price, this version" and any real change shows up as a new version; wording edits do not change it. Prices can be changed with
+
+A paid answer is kept 7 days (`retry` in the catalog, in `?info` and in every request for payment). If it does not reach the buyer, the same request with the same `PAYMENT-SIGNATURE` gets it again, free, without asking the facilitator again, so a buyer is never charged twice for one answer. Kept answers are found by a hash of the exact signed payment, not by the transaction id, so a public receipt cannot fetch someone else's answer; that payment used for a different request is answered 409. Books are not kept. A valid payment for a request the store cannot answer is refused before settling, as before, and now counted in the owner's signals as `refused: <status>` with no wallet, and the buyer gets `X-Safehubby-Attempt: Logged this attempt. No charge.`
 `X402_PRICE_FACTS` and `X402_PRICE_BLOG` (for example `$0.02`).
 
 ## The site pass: $0.25 a visit for AI crawlers to read the website
