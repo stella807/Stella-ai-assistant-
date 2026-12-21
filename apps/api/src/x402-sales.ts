@@ -514,7 +514,7 @@ export const RECHECK_HOURS = 24;
 const priceCeiling = (p: Product) => p.id === "books" && BOOKS.length
   ? `$${Math.max(...BOOKS.map((b) => dollars(b.price ?? priceOf(p))), dollars(priceOf(p))).toFixed(2)}` : priceOf(p);
 const recheckBy = (now: Date) => new Date(now.getTime() + RECHECK_HOURS * 3600_000).toISOString();
-const VERIFIED_BY = "Read from this store's live prices when this record was made. Recheck free: an unpaid request returns today's price in its 402, with no charge.";
+const VERIFIED_BY = "Price checked: read from this store's live prices when this record was made. Recheck free: an unpaid request returns the exact amount asked in its 402, with no charge. After recheckBy the price is unknown until rechecked.";
 /** One self-contained row per product, so a cached row carries everything a buyer needs at task time: price, asset, network, the approval page and its freshness. */
 function buyableLaterRow(p: Product, origin: string, now: Date) {
   const config = x402Config();
@@ -528,7 +528,7 @@ function buyableLater(origin: string, now: Date) {
   return {
     about: "Keep a row to buy later, when you have a task. Each row stands alone: what it does, where to call it, the most it can cost, in what asset and on what network, the version of its terms, the approval page for your human, and when it was checked.",
     approval: `${origin}/api/agent/approval`, checkedAt: now.toISOString(), recheckBy: recheckBy(now),
-    recheck: "Free: send the request without payment and the 402 gives today's price, with no charge; or compare the version at the product's ?info address. If the version changed, read the terms again before paying.",
+    recheck: "Free: send the request without payment and the 402 gives today's price, with no charge; or compare the version at the product's ?info address. If the version changed, read the terms again before paying. After recheckBy, treat a kept price as last verified, not current: show it as unknown until rechecked.",
     rows: PRODUCTS.map((p) => buyableLaterRow(p, origin, now)),
   };
 }
