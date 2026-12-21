@@ -3745,7 +3745,9 @@ describe("biweekly payroll", () => {
           expect(later.rows.length).toBe(c.products.length);
           const live = later.rows.find((r: any) => r.id === "live");
           const product = c.products.find((p: any) => p.id === "live");
-          expect(live).toMatchObject({ capability: product.title, endpoint: product.endpoint, priceCeiling: "$0.25", version: product.version });
+          expect(live).toMatchObject({ capability: product.title, endpoint: product.endpoint, priceCeiling: "$0.25", version: product.version, asset: "USDC", network: c.payment.network, approval: later.approval });
+          expect(Date.parse(live.checkedAt)).toBeGreaterThanOrEqual(before - 1000);
+          expect(live.verifiedBy).toMatch(/402/);
           const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
           expect(info.buyableLater).toMatchObject({ id: "live", priceCeiling: "$0.25", version: info.version, approval: later.approval });
           expect(Date.parse(info.buyableLater.recheckBy)).toBeGreaterThan(Date.parse(info.buyableLater.checkedAt));

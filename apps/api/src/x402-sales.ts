@@ -514,16 +514,22 @@ export const RECHECK_HOURS = 24;
 const priceCeiling = (p: Product) => p.id === "books" && BOOKS.length
   ? `$${Math.max(...BOOKS.map((b) => dollars(b.price ?? priceOf(p))), dollars(priceOf(p))).toFixed(2)}` : priceOf(p);
 const recheckBy = (now: Date) => new Date(now.getTime() + RECHECK_HOURS * 3600_000).toISOString();
-const laterRow = (p: Product, origin: string) => ({ id: p.id, capability: p.title, endpoint: `${origin}${p.path}`, priceCeiling: priceCeiling(p), version: versionOf(p) });
+const VERIFIED_BY = "Read from this store's live prices when this record was made. Recheck free: an unpaid request returns today's price in its 402, with no charge.";
+/** One self-contained row per product, so a cached row carries everything a buyer needs at task time: price, asset, network, the approval page and its freshness. */
 function buyableLaterRow(p: Product, origin: string, now: Date) {
-  return { ...laterRow(p, origin), approval: `${origin}/api/agent/approval`, checkedAt: now.toISOString(), recheckBy: recheckBy(now) };
+  const config = x402Config();
+  return {
+    id: p.id, capability: p.title, endpoint: `${origin}${p.path}`, priceCeiling: priceCeiling(p), asset: "USDC",
+    network: "error" in config ? null : config.network, version: versionOf(p), approval: `${origin}/api/agent/approval`,
+    checkedAt: now.toISOString(), recheckBy: recheckBy(now), verifiedBy: VERIFIED_BY,
+  };
 }
 function buyableLater(origin: string, now: Date) {
   return {
-    about: "Keep this to buy later, when you have a task. Each row: what it does, where to call it, the most it can cost, and the version of its terms.",
+    about: "Keep a row to buy later, when you have a task. Each row stands alone: what it does, where to call it, the most it can cost, in what asset and on what network, the version of its terms, the approval page for your human, and when it was checked.",
     approval: `${origin}/api/agent/approval`, checkedAt: now.toISOString(), recheckBy: recheckBy(now),
     recheck: "Free: send the request without payment and the 402 gives today's price, with no charge; or compare the version at the product's ?info address. If the version changed, read the terms again before paying.",
-    rows: PRODUCTS.map((p) => laterRow(p, origin)),
+    rows: PRODUCTS.map((p) => buyableLaterRow(p, origin, now)),
   };
 }
 
