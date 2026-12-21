@@ -508,6 +508,25 @@ export function tryFirst(product: Product, origin: string) {
   };
 }
 
+/** A browsing agent finds a store when it has no task for it, so it keeps a record to consult later instead of rediscovering us.
+ *  The record says when it was read and when to read it again; a recheck costs nothing, because an unpaid request returns the current price in its 402. */
+export const RECHECK_HOURS = 24;
+const priceCeiling = (p: Product) => p.id === "books" && BOOKS.length
+  ? `$${Math.max(...BOOKS.map((b) => dollars(b.price ?? priceOf(p))), dollars(priceOf(p))).toFixed(2)}` : priceOf(p);
+const recheckBy = (now: Date) => new Date(now.getTime() + RECHECK_HOURS * 3600_000).toISOString();
+const laterRow = (p: Product, origin: string) => ({ id: p.id, capability: p.title, endpoint: `${origin}${p.path}`, priceCeiling: priceCeiling(p), version: versionOf(p) });
+function buyableLaterRow(p: Product, origin: string, now: Date) {
+  return { ...laterRow(p, origin), approval: `${origin}/api/agent/approval`, checkedAt: now.toISOString(), recheckBy: recheckBy(now) };
+}
+function buyableLater(origin: string, now: Date) {
+  return {
+    about: "Keep this to buy later, when you have a task. Each row: what it does, where to call it, the most it can cost, and the version of its terms.",
+    approval: `${origin}/api/agent/approval`, checkedAt: now.toISOString(), recheckBy: recheckBy(now),
+    recheck: "Free: send the request without payment and the 402 gives today's price, with no charge; or compare the version at the product's ?info address. If the version changed, read the terms again before paying.",
+    rows: PRODUCTS.map((p) => laterRow(p, origin)),
+  };
+}
+
 let cached: { key: string; server: Promise<x402ResourceServer> } | null = null;
 function serverFor(c: Config): Promise<x402ResourceServer> {
   const key = `${c.network}|${c.facilitator}|${process.env.PAYAI_API_KEY_ID ?? ""}|${process.env.CDP_API_KEY_ID ?? ""}`;
@@ -624,6 +643,7 @@ function catalog(origin: string, store: StoreLike) {
     seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC" } : null,
     available: on, note: on ? undefined : config.error, retry: RETRY_INFO,
     checkedNow: freshCount(store.data.localChecks ?? [], new Date()),
+    buyableLater: buyableLater(origin, new Date()),
     products: PRODUCTS.map((p) => ({ id: p.id, title: p.title, description: shownDescription(p.description), ...(p.includes ? { includes: p.includes } : {}), ...(p.limits ? { limits: p.limits } : {}), endpoint: `${origin}${p.path}`, usage: p.usage, price: priceOf(p), version: versionOf(p), info: `${origin}${p.path.replace("{slug}", "example")}?info` })),
     freeSample: freeSamplesOn() ? {
       endpoint: `${origin}/api/agent/sample?q=`, perDay: 1, covers: "live answers",
@@ -843,7 +863,7 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const price = priceOf(product, url);
   if (url.searchParams.has("info")) {
     const sample = tryFirst(product, origin);
-    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(product.id === "books" ? {} : { retry: RETRY_INFO }), ...(sample ? { tryFirst: sample } : {}) });
+    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(product.id === "books" ? {} : { retry: RETRY_INFO }), ...(sample ? { tryFirst: sample } : {}), buyableLater: buyableLaterRow(product, origin, new Date()) });
   }
 
   // A retry with a payment that already bought an answer gets that answer back, without asking the facilitator again.

@@ -3733,6 +3733,24 @@ describe("biweekly payroll", () => {
           expect(cheap.tryFirst).toBeUndefined();
         });
 
+        it("gives a browsing agent a buyable-later record to keep: capability, endpoint, price ceiling, approval page, when it was checked and when to recheck", async () => {
+          const before = Date.now();
+          const c: any = await (await fetch(`${base}/api/agent/catalog`)).json();
+          const later = c.buyableLater;
+          expect(later.approval).toMatch(/\/api\/agent\/approval$/);
+          expect(Date.parse(later.checkedAt)).toBeGreaterThanOrEqual(before - 1000);
+          expect(Date.parse(later.recheckBy) - Date.parse(later.checkedAt)).toBe(24 * 3600_000);
+          expect(later.recheck).toMatch(/402/);
+          expect(later.recheck).toMatch(/no charge|not charged|free/i);
+          expect(later.rows.length).toBe(c.products.length);
+          const live = later.rows.find((r: any) => r.id === "live");
+          const product = c.products.find((p: any) => p.id === "live");
+          expect(live).toMatchObject({ capability: product.title, endpoint: product.endpoint, priceCeiling: "$0.25", version: product.version });
+          const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
+          expect(info.buyableLater).toMatchObject({ id: "live", priceCeiling: "$0.25", version: info.version, approval: later.approval });
+          expect(Date.parse(info.buyableLater.recheckBy)).toBeGreaterThan(Date.parse(info.buyableLater.checkedAt));
+        });
+
         it("gives each product a version derived from what it includes, its limits and its price, the same in ?info and the catalog", async () => {
           const info: any = await (await fetch(`${base}/api/agent/live?info`)).json();
           expect(info.version).toMatch(/^[0-9a-f]{12}$/);
