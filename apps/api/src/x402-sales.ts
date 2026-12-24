@@ -495,8 +495,9 @@ export function versionOf(p: Product): string {
 export const priceOf = (p: Product, u?: URL) => (u && p.priceFor?.(u)) || process.env[`X402_PRICE_${p.id.toUpperCase()}`]?.trim() || p.defaultPrice;
 
 /**
- * A named AI crawler (GPTBot, ClaudeBot and the like) pays this share of the list price: the owner's call on 2026-12-24.
- * CRAWLER_PRICE_PERCENT changes it; 100 or more turns it off. The name is the crawler's own word for itself, so anyone who
+ * A named AI crawler (GPTBot, ClaudeBot and the like) pays this share of the list price. The owner asked on 2026-12-24 for
+ * crawlers to pay less without naming a figure; 50% is a placeholder until they do. CRAWLER_PRICE_PERCENT changes it; 100
+ * or more turns it off. The name is the crawler's own word for itself, so anyone who
  * sends that name pays the lower price too. Scripting libraries are not crawlers here: real buyers call with them.
  */
 export function crawlerPercent(): number {
@@ -887,7 +888,8 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const ua = first(req.headers["user-agent"]);
   const visitor = classifyVisitor(ua, { "accept-language": first(req.headers["accept-language"]), "sec-fetch-mode": first(req.headers["sec-fetch-mode"]) });
   // Only a fixed name is kept for the owner's numbers (gptbot, python-requests), never the browser string.
-  const crawler = visitor === "normal" ? undefined : visitorLabel(ua, visitor);
+  // A Googlebot or bingbot name is not checked against its address here (the site pass does that), so it is not called fake.
+  const crawler = visitor === "normal" ? undefined : visitor === "search-claim" ? "search-engine-name" : visitorLabel(ua, visitor);
   const listPrice = priceOf(product, url);
   const price = visitor === "ai" ? crawlerPrice(listPrice) : listPrice;
   if (url.searchParams.has("info")) {

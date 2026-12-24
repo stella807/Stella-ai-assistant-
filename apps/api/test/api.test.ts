@@ -4278,6 +4278,12 @@ describe("biweekly payroll", () => {
           const res = await fetch(url, { headers: { "payment-signature": sig } });
           expect(res.status).toBe(402);
           expect((await signalsNow()).products.facts.paid ?? 0).toBe(0);
+          // The same payment with the crawler's own name buys the answer at the lower price.
+          const ok = await fetch(url, { headers: { ...GPT, "payment-signature": sig } });
+          expect(ok.status).toBe(200);
+          const s: any = await signalsNow();
+          expect(s.products.facts.paid).toBe(1);
+          expect(s.crawlers.find((c: any) => c.name === "gptbot")).toMatchObject({ paid: 1 });
         } finally { delete process.env.X402_PRICE_FACTS; }
       });
 

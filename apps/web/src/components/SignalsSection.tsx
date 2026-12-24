@@ -35,7 +35,7 @@ export function SignalsSection() {
       ))}
 
       {s.crawlers.length > 0 && <>
-        <h4 style={{ margin: "8px 0 0" }}>Which crawlers hit the paywall</h4>
+        <h4 style={{ margin: "8px 0 0" }}>Who was asked to pay, by crawler or script name (the rest gave none)</h4>
         {s.crawlers.map((c) => <p key={c.name} className="small" style={{ margin: 0 }}><strong>{c.name}:</strong> {askedAndPaid(c)}</p>)}
       </>}
 
