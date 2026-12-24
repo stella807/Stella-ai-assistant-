@@ -71,7 +71,7 @@ export function x402Config(): Config | { error: string } {
   return { payTo, network, facilitator, live, facilitatorName: facilitator === PAYAI_FACILITATOR ? "PayAI" : facilitator === CDP_FACILITATOR ? "Coinbase CDP" : new URL(facilitator).hostname };
 }
 
-export type ProductAnswer = { status: 200 | 400 | 404; body: unknown; results: number; summary: string; words?: string; file?: { data: Buffer; filename: string } };
+export type ProductAnswer = { status: 200 | 400 | 404; body: unknown; results: number; summary: string; words?: string; file?: { data: Buffer; filename: string }; /** Built on a stale copy of a source: priced lower (chargedPrice). */ stale?: boolean };
 
 /** A paid product: its price, what it is, and what it returns for a request (or nothing, for a request it cannot answer). */
 export interface Product {
@@ -505,8 +505,21 @@ export function crawlerPercent(): number {
   return Number.isFinite(n) && n > 0 && n < 100 ? n : 100;
 }
 /** The crawler price for a list price such as "$0.25": rounded to the cent, never under a cent, never above the list price. */
-export function crawlerPrice(list: string): string {
-  const pct = crawlerPercent();
+export const crawlerPrice = (list: string): string => share(list, crawlerPercent());
+
+/**
+ * An answer built on a stale copy (a source was down, so an older reading was used) costs this share of the price: the
+ * owner's call on 2026-12-24 was a discount, without a figure, so 50% is a placeholder until they name one.
+ * STALE_PRICE_PERCENT changes it; 100 or more turns it off. The answer itself says which source was stale and how old it was.
+ */
+export function stalePercent(): number {
+  const n = Number(process.env.STALE_PRICE_PERCENT?.trim() || 50);
+  return Number.isFinite(n) && n > 0 && n < 100 ? n : 100;
+}
+export const chargedPrice = (price: string, answer: { stale?: boolean }): string => (answer.stale ? share(price, stalePercent()) : price);
+
+/** A share of a price such as "$0.25", rounded to the cent, never under a cent, never above the price itself. */
+function share(list: string, pct: number): string {
   const dollars = Number(list.replace(/^\$/, ""));
   if (pct >= 100 || !Number.isFinite(dollars) || dollars <= 0) return list;
   const lower = Math.max(0.01, Math.round(dollars * pct) / 100);
@@ -665,7 +678,7 @@ function catalog(origin: string, store: StoreLike) {
   const config = x402Config();
   const on = !("error" in config);
   return {
-    seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC", ...(crawlerPercent() < 100 ? { crawlerPrice: `A visitor whose user-agent names a known AI crawler (GPTBot, ClaudeBot, PerplexityBot and the like) is quoted ${crawlerPercent()}% of the list price, rounded to the cent and never under $0.01. The 402 states the price that applies; ?info shows both. A payment signed at the crawler price must be sent with the same user-agent, or it is refused without charge.` } : {}) } : null,
+    seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC", ...(crawlerPercent() < 100 ? { crawlerPrice: `A visitor whose user-agent names a known AI crawler (GPTBot, ClaudeBot, PerplexityBot and the like) is quoted ${crawlerPercent()}% of the list price, rounded to the cent and never under $0.01. The 402 states the price that applies; ?info shows both. A payment signed at the crawler price must be sent with the same user-agent, or it is refused without charge.` } : {}), ...(stalePercent() < 100 ? { stalePrice: `A live answer lists every source it read with the time it was read (evidence, evidenceAsOf). If a source was down and an older copy of it (at most 15 minutes old) was used, the answer says servedStale: true, names that source and its age, and costs ${stalePercent()}% of the price, rounded to the cent. The 402 states the price that applies to the answer it was built from.` } : {}) } : null,
     available: on, note: on ? undefined : config.error, retry: RETRY_INFO,
     checkedNow: freshCount(store.data.localChecks ?? [], new Date()),
     buyableLater: buyableLater(origin, new Date()),
@@ -912,7 +925,7 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   // A visitor with a valid site pass already paid for the visit: the store is part of it.
   if (holdsPass && answer.status === 200 && !product.requiresPass && !product.alwaysPaid) return sendSigned(res, answer.body, {}, store, now(), req.url ?? url.pathname, answer.file, product.id);
   const paid = await takePayment(req, res, {
-    path: url.pathname, origin, price, description: shownDescription(product.description), discovery: discoveryFor(product, url.pathname),
+    path: url.pathname, origin, price: chargedPrice(price, answer), description: shownDescription(product.description), discovery: discoveryFor(product, url.pathname),
     beforeSettle: () => (answer.status !== 200 ? { status: answer.status, body: answer.body } : null),
     keepsAnswer: !answer.file,
     // A request that can never be answered (no question, no such article) says nothing about demand, so it is not counted.
@@ -930,7 +943,7 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
     onAttempt: (outcome, wallet) => noteSignal(store, now(), { kind: "attempt", outcome, wallet }),
     onPaid: () => {
       noteSignal(store, now(), { kind: "paid", product: product.id, ...(crawler ? { crawler } : {}) });
-      alertOwner(store, now(), `sale:${newId("alert")}`, { kind: "sale", product: product.title, amount: price, words: (answer.words ?? "").slice(0, 100) });
+      alertOwner(store, now(), `sale:${newId("alert")}`, { kind: "sale", product: product.title, amount: chargedPrice(price, answer), words: (answer.words ?? "").slice(0, 100) });
     },
   });
   if (!paid) return;

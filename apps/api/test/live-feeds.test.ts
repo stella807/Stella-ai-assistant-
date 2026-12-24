@@ -526,3 +526,25 @@ describe("live answers outside Puerto Rico, anywhere in the United States", () =
     expect((await answerLive("weather in London", now)).status).toBe(404);
   });
 });
+
+describe("dating the evidence, not only the delivery", () => {
+  it("names each source with the time it was read, and flags a copy served because the source did not answer", async () => {
+    setLiveFetcher(fake({ "api.weather.gov": NWS }));
+    const first: any = await answerLive("storm warnings puerto rico", now);
+    expect(first.status).toBe(200);
+    expect(first.stale).toBeFalsy();
+    const nws = first.body.evidence.find((e: any) => e.source === "api.weather.gov");
+    expect(nws).toMatchObject({ fetchedAt: now.toISOString(), ageSeconds: 0, servedStale: false });
+    expect(first.body.servedStale).toBe(false);
+    // Six minutes later the weather service is down: the copy read before is used, and says so.
+    setLiveFetcher(fake({}));
+    const later = new Date(now.getTime() + 6 * 60_000);
+    const second: any = await answerLive("storm warnings puerto rico", later);
+    expect(second.status).toBe(200);
+    expect(second.stale).toBe(true);
+    expect(second.body.asOf).toBe(later.toISOString());
+    expect(second.body.servedStale).toBe(true);
+    expect(second.body.evidenceAsOf).toBe(now.toISOString());
+    expect(second.body.evidence.find((e: any) => e.source === "api.weather.gov")).toMatchObject({ fetchedAt: now.toISOString(), ageSeconds: 360, servedStale: true });
+  });
+});

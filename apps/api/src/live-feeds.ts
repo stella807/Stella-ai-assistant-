@@ -12,6 +12,7 @@
  * fifteen minutes old may still be served, and no older one.
  */
 import { AIRPORTS } from "@safehubby/core";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { historyFor, historySignals } from "./airport-history.ts";
 
 type Fetcher = (url: string, init?: { method?: string; headers?: Record<string, string>; signal?: AbortSignal }) => Promise<Response>;
@@ -25,10 +26,27 @@ const TIMEOUT_MS = 5000;
 const cache = new Map<string, { at: number; text: string }>();
 export const clearLiveCache = () => cache.clear();
 
+/**
+ * What each answer actually read, and when. An answer's asOf dates the delivery; this dates the evidence, so a cached or
+ * stale copy never passes for a fresh reading. The source's own observation time is not known here, so it is not claimed.
+ */
+export interface Evidence { source: string; fetchedAt: string; ageSeconds: number; servedStale: boolean }
+const reads = new AsyncLocalStorage<Map<string, Evidence>>();
+function noteRead(url: string, at: number, now: Date, servedStale: boolean) {
+  const seen = reads.getStore();
+  if (!seen) return;
+  let source = url;
+  try { source = new URL(url).host; } catch { /* keep the raw string */ }
+  const e: Evidence = { source, fetchedAt: new Date(at).toISOString(), ageSeconds: Math.max(0, Math.round((now.getTime() - at) / 1000)), servedStale };
+  const prev = seen.get(source);
+  // One row per source: the oldest reading of it is the one the answer can rely on least.
+  if (!prev || e.ageSeconds > prev.ageSeconds || (servedStale && !prev.servedStale)) seen.set(source, e);
+}
+
 /** The source's text: a copy under five minutes old, else a new read, else (source down) a copy under fifteen minutes old. */
 async function read(url: string, headers: Record<string, string>, now: Date, timeoutMs = TIMEOUT_MS): Promise<string | null> {
   const hit = cache.get(url);
-  if (hit && now.getTime() - hit.at < FRESH_MS) return hit.text;
+  if (hit && now.getTime() - hit.at < FRESH_MS) { noteRead(url, hit.at, now, false); return hit.text; }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -36,9 +54,11 @@ async function read(url: string, headers: Record<string, string>, now: Date, tim
     if (!res.ok) throw new Error(String(res.status));
     const text = await res.text();
     cache.set(url, { at: now.getTime(), text });
+    noteRead(url, now.getTime(), now, false);
     return text;
   } catch {
-    return hit && now.getTime() - hit.at < STALE_OK_MS ? hit.text : null;
+    if (hit && now.getTime() - hit.at < STALE_OK_MS) { noteRead(url, hit.at, now, true); return hit.text; }
+    return null;
   } finally { clearTimeout(timer); }
 }
 
@@ -424,7 +444,7 @@ async function usWeather(q: string, at: { name: string; lat: number; lon: number
   };
 }
 
-export interface LiveAnswer { status: 200 | 404; body: unknown; results: number; summary: string; words: string }
+export interface LiveAnswer { status: 200 | 404; body: unknown; results: number; summary: string; words: string; /** A source did not answer and an older copy of it was used. */ stale?: boolean }
 // The owner's choice (2026-11-20): a search that was really made is charged even when it finds nothing.
 const searchedNothing = (q: string, message: string): LiveAnswer => ({ status: 200, body: { found: false, message: `${message} The search was made, so this answer is charged.`, asOf: new Date().toISOString() }, results: 0, summary: "live/none-found", words: q.trim().toLowerCase().slice(0, 100) });
 const none = (q: string, error: string): LiveAnswer => ({ status: 404, body: { error: `${error} You are not charged.` }, results: 0, summary: "live/none", words: q.trim().toLowerCase().slice(0, 100) });
@@ -686,7 +706,20 @@ const AIRPORT_NOTE = "The FAA lists only airports with something to report, so a
 const OUTLOOK_NOTE = "The outlook reads the airport's latest observation and official forecast (Aviation Weather Center), the arrival rate the FAA has set, the FAA's plan for the day, big airports delayed now and, for Puerto Rico, the hurricane center's outlook and a year of on-time history by hour (US DOT) with the busy hours for security lines. It shows signs that often come before delays. It is not a prediction about any flight. A part is null when its source could not be reached.";
 const PR_AIRPORTS = ["SJU", "BQN", "PSE"];
 
+/**
+ * A live answer with its evidence dated: every source read for it, when, how old, and whether a source was down so an older
+ * copy was used (servedStale). evidenceAsOf is the oldest reading in the answer, which is what a buyer can rely on least.
+ */
 export async function answerLive(rawQ: string, now: Date): Promise<LiveAnswer> {
+  const seen = new Map<string, Evidence>();
+  const answer = await reads.run(seen, () => answerLiveUnlogged(rawQ, now));
+  if (answer.status !== 200 || !answer.body || typeof answer.body !== "object") return answer;
+  const evidence = [...seen.values()].sort((a, b) => b.ageSeconds - a.ageSeconds);
+  const stale = evidence.some((e) => e.servedStale);
+  return { ...answer, ...(stale ? { stale } : {}), body: { ...(answer.body as object), evidence, evidenceAsOf: evidence[0]?.fetchedAt ?? null, servedStale: stale } };
+}
+
+async function answerLiveUnlogged(rawQ: string, now: Date): Promise<LiveAnswer> {
   const q = rawQ.trim().slice(0, 100);
   const route = routeLive(q);
   if (!route) return none(q, "No live source covers this. Live answers cover weather alerts for a place in the United States, the Puerto Rico weather bundle (alerts, satellite, storms, power, airports), power outages in Puerto Rico, pharmacies near a place in Puerto Rico or the United States, US airport delays, earthquakes near Puerto Rico, the tide and waves at San Juan, Puerto Rico river levels, State Department travel advisories and CDC travel health notices, such as 'SJU delays' or 'flood warning in Houston'.");

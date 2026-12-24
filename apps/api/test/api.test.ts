@@ -4252,6 +4252,16 @@ describe("biweekly payroll", () => {
         expect(JSON.stringify(s.crawlers)).not.toContain("openai.com");
       });
 
+      it("prices an answer built on a stale copy below the list price, and a fresh one at it", async () => {
+        const { chargedPrice } = await import("../src/x402-sales.ts");
+        expect(chargedPrice("$0.25", { stale: true })).toBe("$0.13");
+        expect(chargedPrice("$0.25", { stale: false })).toBe("$0.25");
+        expect(chargedPrice("$0.25", {})).toBe("$0.25");
+        expect(chargedPrice("$0.01", { stale: true })).toBe("$0.01");
+        process.env.STALE_PRICE_PERCENT = "100";
+        try { expect(chargedPrice("$0.25", { stale: true })).toBe("$0.25"); } finally { delete process.env.STALE_PRICE_PERCENT; }
+      });
+
       it("does not count a replay of the published example question as something agents wanted", async () => {
         await fetch(`${base}/api/agent/checked?q=${encodeURIComponent("pharmacy open Condado")}`);
         await fetch(`${base}/api/agent/checked?q=${encodeURIComponent("bakery open in yauco")}`);
