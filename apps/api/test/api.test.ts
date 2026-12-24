@@ -4240,6 +4240,47 @@ describe("biweekly payroll", () => {
         expect(s.products.blog).toBeUndefined();
       });
 
+      it("counts named crawlers and scripts apart from other askers, by a fixed name, never the browser string", async () => {
+        const url = `${base}/api/agent/facts?q=${encodeURIComponent("How much is Premium per month?")}`;
+        await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)" } });
+        await fetch(url, { headers: { "user-agent": "python-requests/2.31.0" } });
+        await fetch(url);
+        const s: any = await signalsNow();
+        expect(s.products.facts.asked).toBe(3);
+        const by = Object.fromEntries(s.crawlers.map((c: any) => [c.name, c.asked]));
+        expect(by).toMatchObject({ gptbot: 1, "python-requests": 1 });
+        expect(JSON.stringify(s.crawlers)).not.toContain("openai.com");
+      });
+
+      it("does not count a replay of the published example question as something agents wanted", async () => {
+        await fetch(`${base}/api/agent/checked?q=${encodeURIComponent("pharmacy open Condado")}`);
+        await fetch(`${base}/api/agent/checked?q=${encodeURIComponent("bakery open in yauco")}`);
+        const s: any = await signalsNow();
+        const words = s.unanswered.map((q: any) => q.text);
+        expect(words).not.toContain("pharmacy open condado");
+        expect(words).toContain("bakery open in yauco");
+      });
+
+      it("charges a named AI crawler less, and refuses without charge a crawler-priced payment sent without the crawler's name", async () => {
+        const { encodePaymentSignatureHeader } = await import("@x402/core/http");
+        process.env.X402_PRICE_FACTS = "$0.10";
+        try {
+          const url = `${base}/api/agent/facts?q=${encodeURIComponent("How much is Premium per month?")}`;
+          const GPT = { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)" };
+          const crawler: any = await (await fetch(url, { headers: GPT })).json();
+          const script: any = await (await fetch(url, { headers: { "user-agent": "python-requests/2.31.0" } })).json();
+          expect(crawler.accepts[0].amount).toBe("50000");
+          expect(script.accepts[0].amount).toBe("100000");
+          const info: any = await (await fetch(`${base}/api/agent/facts?info`)).json();
+          expect(info.price).toBe("$0.10");
+          expect(info.crawlerPrice).toBe("$0.05");
+          const sig = encodePaymentSignatureHeader({ x402Version: 2, resource: crawler.resource, accepted: crawler.accepts[0], payload: { signature: "0xsig", authorization: {} } } as any);
+          const res = await fetch(url, { headers: { "payment-signature": sig } });
+          expect(res.status).toBe(402);
+          expect((await signalsNow()).products.facts.paid ?? 0).toBe(0);
+        } finally { delete process.env.X402_PRICE_FACTS; }
+      });
+
       it("names the crawler that hit the site pass and whether it paid, and keeps no address and no browser string", async () => {
         const { encodePaymentSignatureHeader } = await import("@x402/core/http");
         await fetch(`${base}/careers`, { headers: GPT });

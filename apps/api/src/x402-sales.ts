@@ -21,12 +21,12 @@ import { isPaymentRef, keyFromSeed, newSigningKey, signResponse, type SigningKey
 import { verifyScript } from "./verify-script.ts";
 import { checklistIndex, checklistText, findChecklist } from "./checklists.ts";
 import { BOOKS, readBook } from "./books.ts";
-import { looksLikePersonInBrowser } from "./visitor-kind.ts";
+import { classifyVisitor, looksLikePersonInBrowser, visitorLabel } from "./visitor-kind.ts";
 import { payaiAuthHeaders } from "./payai-auth.ts";
 import { CDP_FACILITATOR, cdpAuthHeaders } from "./cdp-auth.ts";
 import { checkSpend } from "./spend-check.ts";
 import { FreeSamples, freeSamplesOn, nextFreeAt } from "./free-sample.ts";
-import { discoveryFor, llmsTxt, openApiDoc, serviceInfo, wellKnownX402, type Listed } from "./x402-discovery.ts";
+import { discoveryFor, isPublishedExample, llmsTxt, openApiDoc, serviceInfo, wellKnownX402, type Listed } from "./x402-discovery.ts";
 
 /**
  * What Safehubby sells to other AI agents, paid per request with x402 (USDC).
@@ -494,6 +494,24 @@ export function versionOf(p: Product): string {
 
 export const priceOf = (p: Product, u?: URL) => (u && p.priceFor?.(u)) || process.env[`X402_PRICE_${p.id.toUpperCase()}`]?.trim() || p.defaultPrice;
 
+/**
+ * A named AI crawler (GPTBot, ClaudeBot and the like) pays this share of the list price: the owner's call on 2026-12-24.
+ * CRAWLER_PRICE_PERCENT changes it; 100 or more turns it off. The name is the crawler's own word for itself, so anyone who
+ * sends that name pays the lower price too. Scripting libraries are not crawlers here: real buyers call with them.
+ */
+export function crawlerPercent(): number {
+  const n = Number(process.env.CRAWLER_PRICE_PERCENT?.trim() || 50);
+  return Number.isFinite(n) && n > 0 && n < 100 ? n : 100;
+}
+/** The crawler price for a list price such as "$0.25": rounded to the cent, never under a cent, never above the list price. */
+export function crawlerPrice(list: string): string {
+  const pct = crawlerPercent();
+  const dollars = Number(list.replace(/^\$/, ""));
+  if (pct >= 100 || !Number.isFinite(dollars) || dollars <= 0) return list;
+  const lower = Math.max(0.01, Math.round(dollars * pct) / 100);
+  return lower < dollars ? `$${lower.toFixed(2)}` : list;
+}
+
 const dollars = (price: string) => Number(price.replace(/[^0-9.]/g, "")) || Infinity;
 
 /** Strangers trust what they can check before paying, so ?info on a pricier product names the cheapest real call to try first.
@@ -646,7 +664,7 @@ function catalog(origin: string, store: StoreLike) {
   const config = x402Config();
   const on = !("error" in config);
   return {
-    seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC" } : null,
+    seller: "Safehubby", site: origin, payment: on ? { protocol: "x402", version: 2, network: config.network, testMoneyOnly: !config.live, currency: "USDC", ...(crawlerPercent() < 100 ? { crawlerPrice: `A visitor whose user-agent names a known AI crawler (GPTBot, ClaudeBot, PerplexityBot and the like) is quoted ${crawlerPercent()}% of the list price, rounded to the cent and never under $0.01. The 402 states the price that applies; ?info shows both. A payment signed at the crawler price must be sent with the same user-agent, or it is refused without charge.` } : {}) } : null,
     available: on, note: on ? undefined : config.error, retry: RETRY_INFO,
     checkedNow: freshCount(store.data.localChecks ?? [], new Date()),
     buyableLater: buyableLater(origin, new Date()),
@@ -866,10 +884,15 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
   const product = productFor(url.pathname)!;
   const config = x402Config();
   if ("error" in config) return json(res, 503, { error: config.error });
-  const price = priceOf(product, url);
+  const ua = first(req.headers["user-agent"]);
+  const visitor = classifyVisitor(ua, { "accept-language": first(req.headers["accept-language"]), "sec-fetch-mode": first(req.headers["sec-fetch-mode"]) });
+  // Only a fixed name is kept for the owner's numbers (gptbot, python-requests), never the browser string.
+  const crawler = visitor === "normal" ? undefined : visitorLabel(ua, visitor);
+  const listPrice = priceOf(product, url);
+  const price = visitor === "ai" ? crawlerPrice(listPrice) : listPrice;
   if (url.searchParams.has("info")) {
     const sample = tryFirst(product, origin);
-    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price, version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(product.id === "books" ? {} : { retry: RETRY_INFO }), ...(sample ? { tryFirst: sample } : {}), buyableLater: buyableLaterRow(product, origin, new Date()) });
+    return json(res, 200, { id: product.id, description: shownDescription(product.description), ...(product.includes ? { includes: product.includes } : {}), ...(product.limits ? { limits: product.limits } : {}), usage: product.usage, price: listPrice, ...(crawlerPrice(listPrice) !== listPrice ? { crawlerPrice: crawlerPrice(listPrice) } : {}), version: versionOf(product), versionOf: VERSION_OF, network: config.network, testMoneyOnly: !config.live, ...(product.id === "books" ? {} : { retry: RETRY_INFO }), ...(sample ? { tryFirst: sample } : {}), buyableLater: buyableLaterRow(product, origin, new Date()) });
   }
 
   // A retry with a payment that already bought an answer gets that answer back, without asking the facilitator again.
@@ -896,13 +919,15 @@ export async function handleAgentStore(req: IncomingMessage, res: ServerResponse
       // A question nobody could answer is still a want: keep its words, so the owner sees what agents ask for.
       if (answer.status === 404 && answer.words) { noteSignal(store, now(), { kind: "unanswered", text: answer.words }); return; }
       if (answer.status !== 200) return;
-      noteSignal(store, now(), { kind: "ask", product: product.id });
+      noteSignal(store, now(), { kind: "ask", product: product.id, ...(crawler ? { crawler } : {}) });
       if (!answer.words) return;
+      // A replay of our own published example is a scanner, not a want: it is not kept as a missing fact.
+      if (answer.results === 0 && isPublishedExample(product.id, answer.words)) return;
       noteSignal(store, now(), answer.results === 0 ? { kind: "unanswered", text: answer.words } : { kind: "query", product: product.id, text: answer.words });
     },
     onAttempt: (outcome, wallet) => noteSignal(store, now(), { kind: "attempt", outcome, wallet }),
     onPaid: () => {
-      noteSignal(store, now(), { kind: "paid", product: product.id });
+      noteSignal(store, now(), { kind: "paid", product: product.id, ...(crawler ? { crawler } : {}) });
       alertOwner(store, now(), `sale:${newId("alert")}`, { kind: "sale", product: product.title, amount: price, words: (answer.words ?? "").slice(0, 100) });
     },
   });

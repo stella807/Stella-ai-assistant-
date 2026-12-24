@@ -50,6 +50,12 @@ const PATH_PARAMS: Record<string, string> = {
  * `pathname` is the address asked for. A product sold at one address per item (an article, a book, a hash) declares its
  * route template, so a directory lists it once (/api/agent/blog/:slug) and not once for every article anyone bought.
  */
+/** True when the words are a product's own published example: directories and scanners replay it, so it says nothing about demand. */
+export function isPublishedExample(productId: string, words: string | undefined): boolean {
+  const said = (words ?? "").trim().toLowerCase();
+  return !!said && Object.values(PARAMS[productId] ?? {}).some((p) => p.example?.trim().toLowerCase() === said);
+}
+
 export function discoveryFor(product: { id: string; path: string }, pathname = product.path): Record<string, unknown> | undefined {
   const params = PARAMS[product.id];
   if (!params) return undefined;
